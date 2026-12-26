@@ -149,6 +149,8 @@ onMounted(async () => {
   if (urlParam) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
+  } else if (serverFileList.value.length === 1) {
+    await openFile(serverFileList.value[0], 'remote')
   }
 })
 

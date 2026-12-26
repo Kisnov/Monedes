@@ -234,6 +234,17 @@ def photo(f, id, type, max_height: int | None = None):
     con = sqlite_connect(file)
     cur = con.cursor()
 
+    if img_type == 'image':
+        res = cur.execute('''SELECT images.image FROM coins
+            LEFT JOIN images ON coins.image = images.id
+            WHERE coins.id=?''', (coin_id,))
+        row = res.fetchone()
+        con.close()
+        if not row or not row[0]:
+            return Response(status_code=204)
+        image = row[0]
+        mime = Image.open(BytesIO(image)).get_format_mimetype()
+        return Response(content=image, media_type=mime)
     if img_type == 'obverse':
         res = cur.execute("""SELECT obverseimg.image FROM coins
             LEFT JOIN photos AS obverseimg ON coins.obverseimg = obverseimg.id
