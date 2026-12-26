@@ -1,9 +1,11 @@
+from contextlib import asynccontextmanager
 import base64
 import secrets
 import jwt
 from fastapi import Request
 import editor
 import numista
+import identify
 import os
 import sqlite3
 from io import BytesIO
@@ -22,7 +24,16 @@ API_KEY_NAME = "access_token"
 api_key_header = APIKeyHeader(name=API_KEY_NAME, auto_error=False)
 API_KEY = os.getenv("API_KEY")
 
+
+@asynccontextmanager
+async def lifespan(app):
+    if os.getenv("EDIT_DB"):
+        identify.warmup()
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     docs_url=None,
     redoc_url=None,
     openapi_url=None,
@@ -68,6 +79,16 @@ app.include_router(editor.router, dependencies=[Depends(get_api_key)])
 app.include_router(numista.router, dependencies=[Depends(get_api_key)])
 
 
+@app.get("/api/identify/ready", dependencies=[Depends(get_api_key)])
+def comparison_ready():
+    return identify.ready()
+
+
+@app.post("/api/identify", dependencies=[Depends(get_api_key)])
+def compare_photos(pair: identify.Pair):
+    return identify.identify(pair)
+
+
 def sqlite_connect(file):
     root = Path(DATA_PATH).resolve()
     db = (root / file).resolve()
@@ -105,7 +126,7 @@ def coins(f, search=None, sort=None, reverse: bool = False, status_filter=None, 
 
     fields = "id, title, status, subjectshort, value, unit, year, mintmark, series, country"
     if os.getenv("EDIT_DB"):
-        fields += ", catalognum1, catalognum2, image, mint, type, period, weight, diameter"
+        fields += ", catalognum1, catalognum2, image, mint, type, period, weight, diameter, material"
     sql = f"SELECT {fields} FROM coins"
     params = []
     sql_filters = []
