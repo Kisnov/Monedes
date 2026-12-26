@@ -1,7 +1,8 @@
+import asyncio
 import time
 import unittest
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -38,3 +39,13 @@ class AccessTest(unittest.TestCase):
         with patch.object(app, "API_KEY", "demo"), self.assertRaises(HTTPException) as error:
             app.get_api_key(SimpleNamespace(headers={}), "demo")
         self.assertEqual(error.exception.status_code, 403)
+
+
+class CacheTest(unittest.TestCase):
+    def test_revalidate_entry_points_without_disabling_asset_cache(self):
+        for path in ("/", "/index.html", "/sw.js", "/api/coins", "/assets/index-demo.js"):
+            with self.subTest(path=path):
+                request = SimpleNamespace(method="GET", url=SimpleNamespace(path=path))
+                response = asyncio.run(app.private_api(request, AsyncMock(return_value=app.Response())))
+                expected = None if path.startswith("/assets/") else "private, no-store"
+                self.assertEqual(response.headers.get("Cache-Control"), expected)

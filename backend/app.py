@@ -57,7 +57,7 @@ async def private_api(request: Request, call_next):
     if request.method in {"POST", "PATCH"} and request.headers.get("content-type", "").split(";")[0] != "application/json":
         return Response(status_code=415)
     response = await call_next(request)
-    if request.url.path.startswith("/api/"):
+    if request.url.path.startswith("/api/") or request.url.path in ("/", "/index.html", "/sw.js"):
         response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["Referrer-Policy"] = "no-referrer"
