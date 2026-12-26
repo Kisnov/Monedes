@@ -1,0 +1,119 @@
+"""Compare both faces locally. No photos or descriptors leave this server."""
+from io import BytesIO
+from threading import Lock, Thread
+import logging
+
+import cv2
+import numpy as np
+from fastapi import HTTPException
+from PIL import Image, ImageOps
+from pydantic import BaseModel, ConfigDict
+
+import editor
+
+cv2.setNumThreads(1)
+lock = Lock()
+index = {}
+orb = cv2.ORB_create(nfeatures=180, edgeThreshold=12, fastThreshold=10)
+matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
+
+
+class Pair(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    obverse_photo: editor.Photo
+    reverse_photo: editor.Photo
+
+
+def features(raw):
+    with Image.open(BytesIO(raw)) as im:
+        if im.width * im.height > 24_000_000:
+            return None
+        gray = ImageOps.exif_transpose(im).convert("L")
+        gray = ImageOps.fit(gray, (288, 288))
+    pixels = cv2.equalizeHist(np.asarray(gray))
+    points, codes = orb.detectAndCompute(pixels, None)
+    if codes is None or len(points) < 8:
+        return None
+    return np.float32([p.pt for p in points]), codes
+
+
+def similarity(query, candidate):
+    if candidate is None:
+        return 0
+    pairs = matcher.knnMatch(query[1], candidate[1], k=2)
+    good = [a for a, b in pairs if a.distance < 0.79 * b.distance]
+    if len(good) < 6:
+        return 0
+    src = query[0][[m.queryIdx for m in good]]
+    dst = candidate[0][[m.trainIdx for m in good]]
+    _, mask = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=5)
+    return int(mask.sum()) if mask is not None and mask.sum() >= 6 else 0
+
+
+def prepare(db):
+    rows = db.execute("SELECT id, obverseimg, reverseimg FROM coins "
+                      "WHERE obverseimg IS NOT NULL AND reverseimg IS NOT NULL").fetchall()
+    # OpenNumismat photos are immutable in the editor. Replacements get new IDs.
+    required = {photo for _, a, b in rows for photo in (a, b) if photo}
+    for stale in index.keys() - required:
+        del index[stale]
+    for photo in required - index.keys():
+        row = db.execute("SELECT image FROM photos WHERE id=?", (photo,)).fetchone()
+        try:
+            index[photo] = features(row[0]) if row and row[0] else None
+        except (OSError, ValueError, Image.DecompressionBombError, cv2.error):
+            index[photo] = None
+    return rows
+
+
+def warmup():
+    def build():
+        try:
+            with lock, editor.collection() as db:
+                prepare(db)
+        except Exception:
+            logging.exception("Could not prepare photo comparison")
+
+    Thread(target=build, daemon=True, name="photo-index").start()
+
+
+def ready():
+    return {"ready": not lock.locked()}
+
+
+def lookup(db, first, second):
+    rows = prepare(db)
+    ranked = []
+    compared = 0
+    for coin_id, a, b in rows:
+        front, back = index.get(a), index.get(b)
+        if front is None or back is None:
+            continue
+        compared += 1
+        # A shared portrait alone cannot establish that two pieces are alike.
+        scores = []
+        for left, right in ((front, back), (back, front)):
+            x = similarity(first, left)
+            if x:
+                y = similarity(second, right)
+                if y:
+                    scores.append(2 * min(x, y) + max(x, y))
+        if scores:
+            ranked.append((max(scores), coin_id))
+    ranked.sort(reverse=True)
+    return {"compared": compared, "count": len(ranked),
+            "ids": [coin_id for _, coin_id in ranked[:5]]}
+
+
+def identify(pair: Pair):
+    if not lock.acquire(blocking=False):
+        raise HTTPException(503, "comparison_busy")
+    try:
+        with editor.collection() as db:
+            first = features(editor.decode_photo(pair.obverse_photo))
+            second = features(editor.decode_photo(pair.reverse_photo))
+            if first is None or second is None:
+                raise HTTPException(422, "insufficient_detail")
+            return lookup(db, first, second)
+    finally:
+        lock.release()

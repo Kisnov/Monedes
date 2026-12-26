@@ -3,6 +3,30 @@ import { computed, ref, watch } from 'vue'
 import { api } from '../composables/useService'
 const props = defineProps(['form'])
 const emit = defineEmits(['apply'])
+const panel = ref(null)
+let request
+
+let suggested = ''
+function clearSuggestion() {
+  request?.abort()
+  if (suggested && q.value === suggested) q.value = ''
+  suggested = ''
+  hits.value = []
+  detail.value = null
+  issues.value = []
+  issue.value = null
+  chosen.value = []
+  message.value = ''
+}
+function suggest() {
+  if (!q.value && !busy.value) {
+    const { value, unit, year } = props.form
+    suggested = [value, unit, year].filter(Boolean).join(' ').slice(0, 120)
+    q.value = suggested
+  }
+  panel.value.open = true
+}
+defineExpose({ suggest, clearSuggestion })
 const q = ref(''),
   busy = ref(false),
   message = ref(''),
@@ -14,6 +38,8 @@ const issues = ref([]),
   total = ref(0)
 const labels = {
   title: 'Título',
+  value: 'Valor facial',
+  unit: 'Unidad',
   country: 'Emisor',
   material: 'Material',
   series: 'Serie',
@@ -48,11 +74,13 @@ for (const key of Object.keys(labels)) {
 const available = computed(() => chosen.value.filter((k) => Object.hasOwn(fields.value, k)))
 async function run(action) {
   if (busy.value) return
+  request = new AbortController()
   busy.value = true
   message.value = ''
   try {
     await action()
   } catch (e) {
+    if (request.signal.aborted) return
     const reason = e.response?.data?.detail
     message.value =
       reason === 'numista_not_configured'
@@ -72,7 +100,7 @@ function search() {
     hits.value = []
     total.value = 0
     detail.value = null
-    const { data } = await api.get('/api/numista/search', { params: { q: q.value.trim() } })
+    const { data } = await api.get('/api/numista/search', { params: { q: q.value.trim() }, signal: request.signal })
     hits.value = data.types
     total.value = data.count
     if (!hits.value.length) message.value = 'No se encontraron tipos. Prueba con otro valor o país.'
@@ -83,13 +111,13 @@ function select(id) {
     issue.value = null
     issues.value = []
     chosen.value = []
-    detail.value = (await api.get('/api/numista/types/' + id)).data
+    detail.value = (await api.get('/api/numista/types/' + id, { signal: request.signal })).data
     chosen.value = Object.keys(fields.value).filter((k) => props.form[k] == null || props.form[k] === '')
   })
 }
 function loadIssues() {
   run(async () => {
-    issues.value = (await api.get('/api/numista/types/' + detail.value.id + '/issues')).data.issues
+    issues.value = (await api.get('/api/numista/types/' + detail.value.id + '/issues', { signal: request.signal })).data.issues
     if (!issues.value.length) message.value = 'No hay emisiones disponibles para este tipo.'
   })
 }
@@ -105,9 +133,9 @@ function apply() {
 }
 </script>
 <template>
-  <details class="picker">
+  <details class="picker" ref="panel">
     <summary>Buscar en Numista</summary>
-    <p>Solo se envía la consulta que escribas. Las fotos y la colección se quedan aquí.</p>
+    <p>Al buscar se envía solo el texto a Numista. Las fotos se comparan en tu NAS.</p>
     <div class="line">
       <input
         v-model="q"

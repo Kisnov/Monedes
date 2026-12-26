@@ -377,6 +377,8 @@ function choose(name) {
       v-if="editing"
       :coin="draft"
       :coins="coins"
+      :images="images"
+      @preview="preview"
       :statuses="settings.statuses"
       @close="editing = false"
       @saved="saved"

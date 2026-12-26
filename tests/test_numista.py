@@ -43,6 +43,16 @@ class NumistaTest(unittest.TestCase):
         self.reply(dict(id=7, title="A", size=22, shape="Cuadrada"))
         self.assertNotIn("diameter", numista.detail(7)["fields"])
 
+    def test_spanish_denomination(self):
+        self.reply(dict(id=7, title="Ejemplo", size=37, shape="Circular",
+                        value={"text": "5 pesetas", "numeric_value": 5},
+                        references=[{"catalogue": {"code": "KM"}, "number": "655"}]))
+        data = numista.detail(7)["fields"]
+        self.assertEqual((data["value"], data["unit"], data["diameter"], data["catalognum2"]),
+                         (5, "pesetas", 37, "KM# 655"))
+        self.reply(dict(id=7, title="A", value={"text": "10 céntimos", "numeric_value": 0.1}))
+        self.assertNotIn("value", numista.detail(7)["fields"])
+
     def test_issues(self):
         self.reply([dict(id=4, year=1370, gregorian_year=1951, mint_letter="B"),
                     dict(id=5, min_year=1940, max_year=1942, comment="Prova")])

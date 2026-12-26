@@ -1,9 +1,10 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { api } from '../composables/useService'
+import PhotoMatch from './PhotoMatch.vue'
 import NumistaPicker from './NumistaPicker.vue'
-const props = defineProps(['coin', 'statuses', 'coins'])
-const emit = defineEmits(['close', 'saved'])
+const props = defineProps(['coin', 'statuses', 'coins', 'images'])
+const emit = defineEmits(['close', 'saved', 'preview'])
 const original = props.coin || { status: 'owned', quantity: 1 }
 const form = ref({ ...original })
 const busy = ref(false),
@@ -51,20 +52,59 @@ const changes = computed(() =>
   )
 )
 const normalize = (value) => String(value ?? '').trim().toLowerCase()
+const picker = ref(null)
+const source = ref('')
+const fromPhoto = new Set()
+function clearSuggestion() {
+  for (const key of fromPhoto) delete form.value[key]
+  fromPhoto.clear()
+  source.value = ''
+  picker.value?.clearSuggestion()
+}
+for (const key of ['title', 'country', 'value', 'unit', 'series', 'type', 'period', 'material']) {
+  watch(() => form.value[key], () => fromPhoto.delete(key), { flush: 'sync' })
+}
+function fill(c) {
+  clearSuggestion()
+  const values = {
+    title: c[1], country: c[9], value: c[4], unit: c[5], series: c[8],
+    type: c[14], period: c[15], material: c[18],
+  }
+  for (const [key, value] of Object.entries(values)) {
+    if (value != null && value !== '' && (form.value[key] == null || form.value[key] === '')) {
+      form.value[key] = value
+      fromPhoto.add(key)
+    }
+  }
+  source.value = 'Comprueba el año y la ceca. Al cambiar las fotos se retirarán los datos sugeridos que no hayas editado.'
+  picker.value.suggest()
+}
+function km(value) {
+  return normalize(value).match(/^(?:wcc:)?km\s*#?\s*([0-9][a-z0-9.]*)$/)?.[1]
+}
+function numistaId(value) {
+  return normalize(value).match(/^n\s*#\s*(\d+)$/)?.[1]
+}
 const matches = computed(() => {
-  if (props.coin) return 0
-  const { title, country, year, value, unit } = form.value
+  if (props.coin) return []
+  const { title, country, year, value, unit, catalognum1, catalognum2 } = form.value
+  const refs = [catalognum1, catalognum2].map(numistaId).filter(Boolean)
+  const localRefs = [catalognum1, catalognum2].map(km).filter(Boolean)
   const name = normalize(title)
   const details = [country, year, value, unit].map(normalize)
   const complete = details.every(Boolean)
-  if (!name && !complete) return 0
-  return props.coins.filter(
-    (c) =>
-      (name && normalize(c[1]) === name) ||
-      (complete && [9, 6, 4, 5].every((index, i) => normalize(c[index]) === details[i]))
-  ).length
+  if (!name && !complete && !refs.length && !localRefs.length) return []
+  return props.coins.filter(c =>
+    (refs.length && [c[10], c[11]].some(v => refs.includes(numistaId(v)))) ||
+    (localRefs.length && country && normalize(country) === normalize(c[9]) &&
+      [c[10], c[11]].some(v => localRefs.includes(km(v)))) ||
+    (name && normalize(c[1]) === name) ||
+    (complete && [9, 6, 4, 5].every((index, i) => normalize(c[index]) === details[i]))
+  )
 })
+const owned = computed(() => matches.value.filter(c => ['owned', 'sale', 'duplicate'].includes(c[2])))
 function undoPhoto(side) {
+  if (source.value) clearSuggestion()
   if (side in original) form.value[side] = original[side]
   else delete form.value[side]
 }
@@ -85,7 +125,9 @@ async function photo(e, side) {
     canvas.height = img.height * scale
     canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height)
     img.close()
-    form.value[side] = canvas.toDataURL('image/jpeg', 0.91)
+    const result = canvas.toDataURL('image/jpeg', 0.91)
+    if (source.value) clearSuggestion()
+    form.value[side] = result
   } catch {
     error.value = 'No se pudo leer la imagen. Prueba con un JPEG o PNG.'
   } finally {
@@ -133,14 +175,46 @@ async function save() {
       <v-card-text style="padding: 16px 20px">
         <form id="coin-form" @submit.prevent="save">
           <fieldset :disabled="busy">
-            <NumistaPicker :form="form" @apply="fields => Object.assign(form,fields)" />
+            <p class="wide guide" v-if="!coin">
+              Centra la moneda y llena el encuadre. Con las dos fotos se buscarán coincidencias en el NAS.
+            </p>
+            <div v-for="(title, side) in sides" :key="side">
+              <label class="photo">
+                <img v-if="form[side]" :src="form[side]" :alt="title" /><v-icon
+                  v-else
+                  icon="mdi-camera-plus-outline"
+                />
+                {{ title }}<input type="file" accept="image/*" capture="environment" :aria-label="'Fotografiar ' + title" @change="photo($event, side)" />
+              </label>
+              <label class="album">
+                Galería
+                <input type="file" accept="image/*" :aria-label="'Elegir de galería: ' + title"
+                  @change="photo($event, side)" />
+              </label>
+              <v-btn
+                v-if="side in changes"
+                type="button"
+                variant="text"
+                :aria-label="'Deshacer cambio de foto del ' + title.toLowerCase()"
+                @click="undoPhoto(side)"
+              >Deshacer</v-btn>
+            </div>
+            <small v-if="coin" class="wide">Solo se sustituirán las fotos que selecciones.</small>
+            <PhotoMatch v-if="!coin" :form="form" :coins="coins" :statuses="statuses" :images="images"
+              @preview="emit('preview', $event)" @fill="fill" />
+            <p v-if="source" role="status" class="wide guide">{{ source }}</p>
+            <NumistaPicker ref="picker" :form="form" @apply="fields => Object.assign(form,fields)" />
             <label class="wide"
               >Título *<input v-model="form.title" required maxlength="512" placeholder="Ej. 2 euros · 2024"
             /></label>
-            <p v-if="matches" class="wide">
-              Posibles coincidencias por título o por país, año, valor y unidad ({{ matches }}).
-              Puedes guardar otro ejemplar.
-            </p>
+            <div v-if="matches.length" class="wide match" role="status">
+              <strong v-if="owned.length">Posible repetida · {{ owned.length }} en tu colección</strong>
+              <strong v-else>Coincidencias en el catálogo · {{ matches.length }}</strong>
+              <p v-for="c in (owned.length ? owned : matches).slice(0, 3)" :key="c[0]">
+                {{ [c[1], c[9], c[6], c[7], statuses[c[2]] || c[2]].filter(Boolean).join(' · ') }}
+              </p>
+              Comprueba la emisión. Puedes guardar otro ejemplar.
+            </div>
             <label>País<input v-model="form.country" list="paises" /></label>
             <datalist id="paises">
               <option v-for="name in new Set(coins.map((c) => c[9]).filter(Boolean))" :key="name">
@@ -156,23 +230,6 @@ async function save() {
               </select></label
             >
             <label>Cantidad<input v-model="form.quantity" type="number" min="1" /></label>
-            <div v-for="(title, side) in sides" :key="side">
-              <label class="photo">
-                <img v-if="form[side]" :src="form[side]" :alt="title" /><v-icon
-                  v-else
-                  icon="mdi-camera-plus-outline"
-                />
-                {{ title }}<input type="file" accept="image/*" @change="photo($event, side)" />
-              </label>
-              <v-btn
-                v-if="side in changes"
-                type="button"
-                variant="text"
-                :aria-label="'Deshacer cambio de foto del ' + title.toLowerCase()"
-                @click="undoPhoto(side)"
-              >Deshacer</v-btn>
-            </div>
-            <small v-if="coin" class="wide">Solo se sustituirán las fotos que selecciones.</small>
             <details class="wide">
               <summary>Catálogo, características y compra</summary>
               <div class="more">
@@ -266,14 +323,34 @@ textarea,
   cursor: pointer;
   border-style: dashed;
 }
+.guide { font-size: 14px; color: #435851; }
+.match {
+  background: #fff3d4;
+  color: #513c14;
+  padding: 12px;
+  border-radius: 8px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.album {
+  display: inline-flex;
+  position: relative;
+  min-height: 44px;
+  align-items: center;
+  cursor: pointer;
+  text-decoration: underline;
+  color: #17594b;
+}
+.album input,
 .photo input {
   position: absolute;
   inset: 0;
+  margin: 0;
   opacity: 0;
   cursor: pointer;
   height: 100%;
 }
-.photo:focus-within {
+.album:focus-within, .photo:focus-within {
   outline: 2px solid currentColor;
 }
 .photo img {

@@ -39,7 +39,14 @@ class Composition(BaseModel):
     text: str | None = None
 
 
+class Denomination(BaseModel):
+    text: str | None = None
+    numeric_value: float | None = Field(None, ge=0, allow_inf_nan=False)
+
+
 class Detail(Summary):
+    value: Denomination | None = None
+    references: list[dict] | None = None
     composition: Composition | None = None
     series: str | None = None
     commemorated_topic: str | None = None
@@ -104,12 +111,21 @@ def detail(type_id: TypeId):
         "title": item.title,
         "country": item.country,
         "weight": item.weight,
-        "diameter": item.size if (item.shape or "").lower() in ("redonda", "redondo", "round") else None,
+        "diameter": item.size if (item.shape or "").lower() in ("redonda", "redondo", "round", "circular") else None,
         "material": item.composition.text if item.composition else None,
         "series": item.series,
         "subjectshort": item.commemorated_topic,
         "catalognum1": f"N# {item.id}",
     }
+    if item.value and item.value.text and item.value.numeric_value:
+        amount, _, unit = item.value.text.strip().partition(" ")
+        if amount.replace(",", ".") == f"{item.value.numeric_value:g}" and unit.strip():
+            fields.update(value=item.value.numeric_value, unit=unit.strip())
+    for ref in item.references or []:
+        catalogue = ref.get("catalogue")
+        if isinstance(catalogue, dict) and catalogue.get("code") == "KM" and ref.get("number"):
+            fields["catalognum2"] = f"KM# {ref['number']}"
+            break
     return {"id": item.id, "fields": {k: v for k, v in fields.items() if v}}
 
 
