@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { api } from '../composables/useService'
+import NumistaPicker from './NumistaPicker.vue'
 const props = defineProps(['coin', 'statuses', 'coins'])
 const emit = defineEmits(['close', 'saved'])
 const original = props.coin || { status: 'owned', quantity: 1 }
@@ -25,19 +26,48 @@ const extra = {
   payprice: 'Precio pagado',
   paydate: 'Fecha de compra',
 }
+const sides = { obverse_photo: 'Anverso', reverse_photo: 'Reverso' }
+const labels = {
+  ...extra,
+  ...sides,
+  title: 'Título',
+  country: 'País',
+  year: 'Año',
+  value: 'Valor facial',
+  unit: 'Unidad',
+  status: 'Estado',
+  quantity: 'Cantidad',
+  note: 'Notas',
+}
+function describe(key, value) {
+  if (value == null || value === '') return 'Vacío'
+  return key === 'status' ? props.statuses[value] || value : value
+}
 const changes = computed(() =>
   Object.fromEntries(
     Object.entries(form.value)
-      .filter(([k, v]) => original[k] !== v)
       .map(([k, v]) => [k, v === '' ? null : v])
+      .filter(([k, v]) => (original[k] === '' ? null : original[k] ?? null) !== v)
   )
 )
-const matches = computed(
-  () =>
-    !props.coin &&
-    form.value.title?.trim() &&
-    props.coins.filter((c) => c[1]?.toLowerCase() === form.value.title.trim().toLowerCase()).length
-)
+const normalize = (value) => String(value ?? '').trim().toLowerCase()
+const matches = computed(() => {
+  if (props.coin) return 0
+  const { title, country, year, value, unit } = form.value
+  const name = normalize(title)
+  const details = [country, year, value, unit].map(normalize)
+  const complete = details.every(Boolean)
+  if (!name && !complete) return 0
+  return props.coins.filter(
+    (c) =>
+      (name && normalize(c[1]) === name) ||
+      (complete && [9, 6, 4, 5].every((index, i) => normalize(c[index]) === details[i]))
+  ).length
+})
+function undoPhoto(side) {
+  if (side in original) form.value[side] = original[side]
+  else delete form.value[side]
+}
 function close() {
   if (Object.keys(changes.value).length) discard.value = true
   else emit('close')
@@ -103,11 +133,13 @@ async function save() {
       <v-card-text style="padding: 16px 20px">
         <form id="coin-form" @submit.prevent="save">
           <fieldset :disabled="busy">
+            <NumistaPicker :form="form" @apply="fields => Object.assign(form,fields)" />
             <label class="wide"
               >Título *<input v-model="form.title" required maxlength="512" placeholder="Ej. 2 euros · 2024"
             /></label>
             <p v-if="matches" class="wide">
-              Ya hay {{ matches }} con este título. Puedes guardar otro ejemplar.
+              Posibles coincidencias por título o por país, año, valor y unidad ({{ matches }}).
+              Puedes guardar otro ejemplar.
             </p>
             <label>País<input v-model="form.country" list="paises" /></label>
             <datalist id="paises">
@@ -124,17 +156,22 @@ async function save() {
               </select></label
             >
             <label>Cantidad<input v-model="form.quantity" type="number" min="1" /></label>
-            <label
-              v-for="(title, side) in { obverse_photo: 'Anverso', reverse_photo: 'Reverso' }"
-              :key="side"
-              class="photo"
-            >
-              <img v-if="form[side]" :src="form[side]" :alt="title" /><v-icon
-                v-else
-                icon="mdi-camera-plus-outline"
-              />
-              {{ title }}<input type="file" accept="image/*" @change="photo($event, side)" />
-            </label>
+            <div v-for="(title, side) in sides" :key="side">
+              <label class="photo">
+                <img v-if="form[side]" :src="form[side]" :alt="title" /><v-icon
+                  v-else
+                  icon="mdi-camera-plus-outline"
+                />
+                {{ title }}<input type="file" accept="image/*" @change="photo($event, side)" />
+              </label>
+              <v-btn
+                v-if="side in changes"
+                type="button"
+                variant="text"
+                :aria-label="'Deshacer cambio de foto del ' + title.toLowerCase()"
+                @click="undoPhoto(side)"
+              >Deshacer</v-btn>
+            </div>
             <small v-if="coin" class="wide">Solo se sustituirán las fotos que selecciones.</small>
             <details class="wide">
               <summary>Catálogo, características y compra</summary>
@@ -155,6 +192,14 @@ async function save() {
               </div>
             </details>
             <label class="wide">Notas<textarea v-model="form.note" rows="3" maxlength="32000" /></label>
+            <details v-if="Object.keys(changes).length" class="wide review">
+              <summary>Revisar cambios ({{ Object.keys(changes).length }})</summary>
+              <p v-for="(value, key) in changes" :key="key">
+                <strong>{{ labels[key] || key }}</strong> ·
+                <span v-if="key in sides">Nueva foto</span>
+                <span v-else>{{ describe(key, original[key]) }} → {{ describe(key, value) }}</span>
+              </p>
+            </details>
           </fieldset>
         </form>
       </v-card-text>
@@ -235,6 +280,9 @@ textarea,
   height: 80px;
   width: 100%;
   object-fit: contain;
+}
+.review {
+  overflow-wrap: anywhere;
 }
 summary {
   cursor: pointer;
