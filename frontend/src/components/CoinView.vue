@@ -16,6 +16,7 @@ const obverse_index = service.infoFieldIndex('obverseimg.image');
 const reverse_index = service.infoFieldIndex('reverseimg.image');
 
 const props = defineProps({
+  catalogRow: Array,
   settings: {
     type: Object,
     required: true,
@@ -79,14 +80,14 @@ const handleCoinIdChange = async (newId) => {
       <div class="text-headline-small pb-1">{{ coinData[0] }}</div>
     </v-row>
     <v-row density="compact" class="photos">
-      <v-img :src="coinData[obverse_index]"
-            width="150"
-            class="cursor-pointer"
-            @click="router.push('/images/' + coinId)" />
-      <v-img :src="coinData[reverse_index]"
-            width="150"
-            class="cursor-pointer"
-            @click="router.push('/images/' + coinId)" />
+      <button v-if="coinData[obverse_index]" type="button" aria-label="Ampliar anverso"
+              @click="router.push('/images/' + coinId + '?side=obverse')">
+        <v-img :src="coinData[obverse_index]" width="150" />
+      </button>
+      <button v-if="coinData[reverse_index]" type="button" aria-label="Ampliar reverso"
+              @click="router.push('/images/' + coinId + '?side=reverse')">
+        <v-img :src="coinData[reverse_index]" width="150" />
+      </button>
     </v-row>
   </v-container>
 
@@ -98,6 +99,12 @@ const handleCoinIdChange = async (newId) => {
             <InfoRow :title="settings.fields['status']">
               <StatusItem :status="coinData[service.infoFieldIndex('status')]" :statuses="settings.statuses" statusPresentation="icon_text" class="font-weight-bold" />
             </InfoRow>
+            <template v-if="catalogRow">
+              <InfoRow title="Referencia 1" :value="catalogRow[10]" />
+              <InfoRow title="Referencia 2" :value="catalogRow[11]" />
+              <InfoRow title="Peso (g)" :value="catalogRow[16]" />
+              <InfoRow title="Diámetro (mm)" :value="catalogRow[17]" />
+            </template>
             <InfoRow
               :title="settings.fields['region']"
               :value="coinData[service.infoFieldIndex('region')]"
@@ -246,6 +253,12 @@ const handleCoinIdChange = async (newId) => {
 .v-row--density-compact {
     --v-col-gap-x: 8px;
     --v-col-gap-y: 0px;
+}
+.photos button {
+  background: transparent;
+  cursor: zoom-in;
+  border: none;
+  padding: 0;
 }
 .photos {
   --v-col-gap-x: 4px;

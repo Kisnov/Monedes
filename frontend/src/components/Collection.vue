@@ -1,12 +1,12 @@
 <script setup>
 import { useRoute } from 'vue-router'
-import { computed, ref, onMounted, onUnmounted, watch } from 'vue'
+import { computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, useService } from '../composables/useService'
 import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
 import SummaryView from './SummaryView.vue'
 const route = useRoute()
-defineProps(['settings'])
+const props = defineProps(['settings'])
 const service = useService()
 const coins = ref([]),
   images = ref({}),
@@ -14,10 +14,82 @@ const coins = ref([]),
   editing = ref(false),
   draft = ref(null)
 const query = ref(''),
-  country = ref(''),
-  status = ref(''),
   order = ref('recent'),
   missing = ref(false)
+const selectedRow = computed(() => coins.value.find((c) => c[0] === selected.value))
+const expanded = ref(false)
+const fields = {
+  country: 'País',
+  status: 'Estado',
+  year: 'Año',
+  series: 'Serie',
+  mint: 'Ceca',
+  type: 'Tipo',
+  period: 'Periodo',
+  denomination: 'Denominación',
+}
+const columns = {
+  title: 'Título',
+  country: 'País',
+  year: 'Año',
+  denomination: 'Denominación',
+  mint: 'Ceca',
+  series: 'Serie',
+  status: 'Estado',
+}
+const indexes = {
+  title: 1,
+  country: 9,
+  status: 2,
+  year: 6,
+  series: 8,
+  mint: 13,
+  type: 14,
+  period: 15,
+}
+const collator = new Intl.Collator('es', {
+  numeric: true,
+  sensitivity: 'base',
+})
+const filters = reactive(Object.fromEntries(Object.keys(fields).map((k) => [k, ''])))
+const active = computed(() => Object.keys(filters).filter((k) => filters[k]))
+const extraCount = computed(() => active.value.filter((k) => k !== 'country' && k !== 'status').length)
+const group = ref('country')
+function value(c, k) {
+  if (k === 'denomination') return [c[4], c[5]].join(' ').trim()
+  if (k === 'title' && !c[1]) return value(c, 'denomination')
+  return String(c[indexes[k]] ?? '').trim()
+}
+function label(k, v) {
+  if (k === 'year' && Number(v) < 0) return Math.abs(Number(v)) + ' a. C.'
+  return k === 'status' ? props.settings.statuses[v] || v : v
+}
+const countries = computed(() => new Set(coins.value.map((c) => value(c, 'country')).filter(Boolean)).size)
+const matching = computed(() => {
+  const words = normalize(query.value.trim()).split(/\s+/)
+  return coins.value.filter((c, i) =>
+    (!missing.value || !c[12]) && words.every((word) => indexed.value[i].includes(word))
+  )
+})
+// Count each choice against the other filters so a selection can be replaced directly.
+const options = computed(() => {
+  const keys = Object.keys(fields)
+  const totals = Object.fromEntries(keys.map((k) => [k, new Map()]))
+  for (const c of matching.value) {
+    const excluded = active.value.filter((k) => value(c, k) !== filters[k])
+    if (excluded.length > 1) continue
+    for (const k of excluded.length ? excluded : keys) {
+      const v = value(c, k)
+      if (v) totals[k].set(v, (totals[k].get(v) || 0) + 1)
+    }
+  }
+  return Object.fromEntries(keys.map((k) => {
+    if (filters[k] && !totals[k].has(filters[k])) totals[k].set(filters[k], 0)
+    return [k, [...totals[k]].sort(([a], [b]) =>
+      k === 'year' ? Number(b) - Number(a) : collator.compare(label(k, a), label(k, b))
+    )]
+  }))
+})
 const limit = ref(48),
   stats = ref(false),
   notice = ref(''),
@@ -31,33 +103,40 @@ const normalize = (s) =>
 const indexed = computed(() =>
   coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13)].join(' ')))
 )
-const countries = computed(() =>
-  [...new Set(coins.value.map((c) => c[9]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'))
-)
 const counts = computed(() => {
   const map = new Map()
-  for (const c of coins.value) if (c[9]) map.set(c[9], (map.get(c[9]) || 0) + 1)
+  for (const c of results.value) {
+    const key = value(c, group.value)
+    if (key) map.set(key, (map.get(key) || 0) + 1)
+  }
   return [...map].sort((a, b) => b[1] - a[1]).slice(0, 10)
 })
+const sortKey = computed(() => order.value.replace(/^-/, ''))
+function sortBy(k) {
+  order.value = order.value === k ? '-' + k : k
+}
 const results = computed(() => {
-  const words = normalize(query.value.trim()).split(/\s+/)
-  const rows = coins.value.filter(
-    (c, i) =>
-      (!country.value || c[9] === country.value) &&
-      (!status.value || c[2] === status.value) &&
-      (!missing.value || !c[12]) &&
-      words.every((w) => indexed.value[i].includes(w))
-  )
+  const rows = matching.value.filter((c) => active.value.every((k) => value(c, k) === filters[k]))
   if (order.value === 'recent') rows.reverse()
-  if (order.value === 'year') rows.sort((a, b) => b[6] - a[6])
-  if (order.value === 'title') rows.sort((a, b) => String(a[1]).localeCompare(b[1], 'es', { numeric: true }))
+  const k = sortKey.value
+  if (k in columns) {
+    const direction = order.value.startsWith('-') ? -1 : 1
+    rows.sort((a, b) => {
+      const x = value(a, k),
+        y = value(b, k)
+      if (!x || !y) return Number(!x) - Number(!y)
+      return direction * (k === 'year' ? Number(x) - Number(y) : collator.compare(label(k, x), label(k, y)))
+    })
+  }
   return rows
 })
-watch(results, () => (limit.value = 48))
+watch([query, filters, missing, order], () => (limit.value = 48))
 watch(grid, (v) => (localStorage.catalogMode = v ? 'grid' : 'list'))
 async function reload() {
   try {
-    const { data } = await api.get('/api/coins', { params: { f: 'collection.db' } })
+    const { data } = await api.get('/api/coins', {
+      params: { f: 'collection.db' },
+    })
     if (!Array.isArray(data)) throw Error()
     coins.value = data
   } catch {
@@ -77,11 +156,12 @@ async function preview(c) {
   else delete images.value[c[12]]
 }
 function reset() {
-  query.value = country.value = status.value = ''
+  query.value = ''
+  for (const k of active.value) filters[k] = ''
   missing.value = false
 }
 let requestId = 0
-watch(selected, () => requestId++, {flush:'sync'})
+watch(selected, () => requestId++, { flush: 'sync' })
 async function edit(id) {
   const request = ++requestId
   try {
@@ -101,9 +181,13 @@ async function saved(record) {
   await reload()
   selected.value = record.id
 }
+function showMissing() {
+  missing.value = true
+  stats.value = false
+}
 function choose(name) {
-  reset()
-  country.value = name
+  filters[group.value] = name
+  if (extraCount.value) expanded.value = true
   stats.value = false
 }
 </script>
@@ -112,7 +196,7 @@ function choose(name) {
     <div class="heading">
       <div>
         <h1>Mi colección</h1>
-        <p>{{ coins.length.toLocaleString('es-ES') }} fichas · {{ countries.length }} países</p>
+        <p>{{ coins.length.toLocaleString('es-ES') }} fichas · {{ countries }} países</p>
       </div>
       <v-btn color="primary" prepend-icon="mdi-plus" height="46" variant="flat" @click="edit(null)"
         >Añadir moneda</v-btn
@@ -131,26 +215,51 @@ function choose(name) {
         @click:clear="query = ''"
         @update:model-value="(v) => (query = v || '')"
       />
-      <select v-model="country" aria-label="País">
-        <option value="">País</option>
-        <option v-for="name in countries" :key="name">{{ name }}</option>
+      <select v-for="k in ['country', 'status']" :key="k" v-model="filters[k]" :aria-label="fields[k]">
+        <option value="">{{ fields[k] }}</option>
+        <option v-for="[v, n] in options[k]" :key="v" :value="v">
+          {{ label(k, v) }} ({{ n }})
+        </option>
       </select>
-      <select v-model="status" aria-label="Estado">
-        <option value="">Estado</option>
-        <option v-for="(label, k) in settings.statuses" :key="k" :value="k">{{ label }}</option>
+      <label class="missing"><input v-model="missing" type="checkbox" /> Sin miniatura</label>
+      <button
+        class="more"
+        :aria-expanded="expanded"
+        aria-controls="extra-filters"
+        @click="expanded = !expanded"
+      >
+        <v-icon icon="mdi-tune-variant" size="18" /> Filtros{{ extraCount ? ' · ' + extraCount : '' }}
+        <v-icon :icon="expanded ? 'mdi-chevron-up' : 'mdi-chevron-down'" size="18" />
+      </button>
+    </div>
+    <div id="extra-filters" class="extra" :class="{ expanded }">
+      <select
+        v-for="k in ['year', 'series', 'mint', 'type', 'period', 'denomination']"
+        :key="k"
+        v-model="filters[k]"
+        :aria-label="fields[k]"
+      >
+        <option value="">{{ fields[k] }}</option>
+        <option v-for="[v, n] in options[k]" :key="v" :value="v">{{ label(k, v) }} ({{ n }})</option>
       </select>
+    </div>
+    <div v-if="active.length || query || missing" class="applied" role="group" aria-label="Filtros activos">
+      <button v-for="k in active" :key="k" :aria-label="'Quitar ' + fields[k]" @click="filters[k] = ''">
+        <span>{{ fields[k] }}: {{ label(k, filters[k]) }}</span>
+        <v-icon icon="mdi-close" size="16" />
+      </button>
+      <v-btn variant="text" size="small" @click="reset">Limpiar</v-btn>
     </div>
     <div class="bar">
       <strong aria-live="polite">{{ results.length }} resultados</strong>
-      <v-btn v-if="country || status || query || missing" size="small" variant="text" @click="reset"
-        >Limpiar</v-btn
-      >
       <v-spacer />
       <select v-model="order" aria-label="Ordenar">
         <option value="recent">Recientes</option>
         <option value="first">Original</option>
-        <option value="year">Año</option>
-        <option value="title">Título</option>
+        <template v-for="(title, k) in columns" :key="k">
+          <option :value="k">{{ title }} ↑</option>
+          <option :value="'-' + k">{{ title }} ↓</option>
+        </template>
       </select>
       <v-btn
         :icon="grid ? 'mdi-format-list-bulleted' : 'mdi-view-grid-outline'"
@@ -162,7 +271,54 @@ function choose(name) {
     <p v-if="!loading && !results.length" class="py-8">
       No hay monedas que coincidan. Prueba con otro término o limpia los filtros.
     </p>
-    <div :class="grid ? 'gallery' : 'rows'">
+    <table v-if="!grid && !$vuetify.display.smAndDown && results.length" aria-label="Comparar monedas">
+      <thead>
+        <tr>
+          <th scope="col">Foto</th>
+          <th
+            v-for="(title, k) in columns"
+            :key="k"
+            scope="col"
+            :aria-sort="sortKey === k ? (order.startsWith('-') ? 'descending' : 'ascending') : undefined"
+          >
+            <button @click="sortBy(k)">
+              {{ title }}
+              <v-icon
+                :icon="
+                  sortKey !== k
+                    ? 'mdi-unfold-more-horizontal'
+                    : order.startsWith('-')
+                    ? 'mdi-arrow-down'
+                    : 'mdi-arrow-up'
+                "
+                size="16"
+              />
+            </button>
+          </th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="c in results.slice(0, limit)"
+          :key="c[0] + '-' + c[12]"
+          @click="selected = c[0]"
+          v-intersect="(visible) => visible && preview(c)"
+        >
+          <td>
+            <span class="image"
+              ><img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]">—</span></span
+            >
+          </td>
+          <td v-for="(_, k) in columns" :key="k">
+            <button v-if="k === 'title'" @click.stop="selected = c[0]">
+              {{ value(c, k) || 'Ver ficha' }}
+            </button>
+            <template v-else>{{ label(k, value(c, k)) || '—' }}</template>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div v-else :class="grid ? 'gallery' : 'rows'">
       <button
         v-for="c in results.slice(0, limit)"
         :key="c[0] + '-' + c[12]"
@@ -177,7 +333,7 @@ function choose(name) {
         >
         <span class="caption"
           ><strong>{{ c[1] || [c[4], c[5]].join(' ') }}</strong
-          ><span>{{ [c[9], c[6]].filter(Boolean).join(' · ') }}</span></span
+          ><span>{{ [c[9], label('year', c[6])].filter(Boolean).join(' · ') }}</span></span
         >
         <small v-if="!grid">{{ settings.statuses[c[2]] }}</small>
       </button>
@@ -214,7 +370,7 @@ function choose(name) {
             >Editar</v-btn
           ></v-toolbar
         >
-        <v-card-text class="pa-4"><CoinView :settings="settings" :coin_id="selected" /></v-card-text>
+        <v-card-text class="pa-4"><CoinView :settings="settings" :coin_id="selected" :catalog-row="selectedRow" /></v-card-text>
       </v-card>
     </v-dialog>
     <CoinEditor
@@ -233,14 +389,25 @@ function choose(name) {
         <v-card-text
           ><SummaryView /><v-btn
             variant="tonal"
-            @click="
-              reset(); missing = true; stats = false
-            "
-            >Sin miniatura · {{ coins.filter((c) => !c[12]).length }}</v-btn
+            @click="showMissing"
+            >Sin miniatura · {{ results.filter((c) => !c[12]).length }}</v-btn
           >
-          <h3 class="mt-5 mb-2">Los 10 países con más fichas</h3>
+          <div class="breakdown">
+            <label for="group">Agrupar {{ results.length }} resultados por</label>
+            <select id="group" v-model="group">
+              <option
+                v-for="k in ['country', 'year', 'period', 'status', 'denomination']"
+                :key="k"
+                :value="k"
+              >
+                {{ fields[k] }}
+              </option>
+            </select>
+          </div>
+          <p v-if="counts.length">Hasta 10 grupos con más fichas. Pulsa una barra para filtrar.</p>
+          <p v-else>No hay datos para este grupo.</p>
           <button v-for="[name, n] in counts" :key="name" class="chart" @click="choose(name)">
-            <span>{{ name }}</span
+            <span>{{ label(group, name) }}</span
             ><span class="track"><i :style="{ width: (n / counts[0][1]) * 100 + '%' }" /></span
             ><strong>{{ n }}</strong>
           </button>
@@ -278,7 +445,7 @@ function choose(name) {
 .catalog {
   max-width: 1440px;
   margin: auto;
-  padding: 36px 4vw 64px;
+  padding: 24px 4vw 64px;
   color: #192f2d;
 }
 .heading,
@@ -291,7 +458,7 @@ function choose(name) {
 }
 .heading {
   justify-content: space-between;
-  margin-bottom: 26px;
+  margin-bottom: 18px;
   gap: 8px;
 }
 h1 {
@@ -309,8 +476,135 @@ small {
 }
 .tools {
   display: grid;
-  grid-template-columns: 2fr 1fr 1fr;
+  grid-template-columns: minmax(0, 2fr) 1fr 1fr auto;
   gap: 12px;
+}
+.more {
+  display: none;
+}
+.extra {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-top: 10px;
+}
+.extra select {
+  font-size: 14px;
+}
+.tools select:has(option:not([value='']):checked),
+.extra select:has(option:not([value='']):checked) {
+  background: #e6f0eb;
+  border-color: #185c4d;
+}
+.applied {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  margin-top: 12px;
+}
+.applied button:not(.v-btn) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid #afc8bc;
+  border-radius: 6px;
+  background: #e6f0eb;
+  color: #164d41;
+  font-size: 14px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.applied button:hover {
+  background: #d3e6dc;
+}
+.breakdown {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 20px 0 8px;
+  font-weight: 600;
+}
+.breakdown + p {
+  font-size: 14px;
+  color: #536460;
+  margin-bottom: 8px;
+}
+.chart:hover,
+.chart:focus-visible {
+  background: #f1f5f2;
+}
+table {
+  table-layout: fixed;
+  width: 100%;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  border-collapse: collapse;
+}
+th,
+td {
+  padding: 6px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid #dcded8;
+}
+th {
+  background: #e6ece9;
+  color: #18443a;
+}
+th:first-child {
+  width: 9%;
+}
+th:nth-child(2) {
+  width: 21%;
+}
+th:nth-child(4) {
+  width: 8%;
+}
+th:nth-child(5) {
+  width: 16%;
+}
+table button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+  font-weight: 600;
+  color: #164d41;
+}
+tbody tr {
+  cursor: pointer;
+}
+tbody tr:hover,
+tbody tr:focus-within {
+  background: #edf3ef;
+}
+table .image {
+  width: 100%;
+  max-width: 90px;
+  border-radius: 4px;
+}
+.missing {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  font-size: 14px;
+  cursor: pointer;
+}
+.missing input {
+  appearance: auto;
+  accent-color: #185c4d;
+  width: 18px;
+  height: 18px;
 }
 select {
   appearance: auto;
@@ -324,7 +618,7 @@ select {
   font-size: 16px;
 }
 .bar {
-  margin: 12px 0;
+  margin: 6px 0;
   gap: 6px;
   font-size: 14px;
   flex-wrap: wrap;
@@ -416,6 +710,11 @@ select {
     transform: scale(1.05);
   }
 }
+@media (max-width: 959px) {
+  .extra {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
 @media (max-width: 720px) {
   .catalog {
     padding: 22px 14px 48px;
@@ -431,8 +730,33 @@ select {
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  .extra {
+    display: none;
+    margin-top: 8px;
+    gap: 8px;
+    grid-template-columns: 1fr 1fr;
+  }
+  .extra.expanded {
+    display: grid;
+  }
+  .more {
+    border: 1px solid #9faea6;
+    border-radius: 6px;
+    background: #edf5f1;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #185c4d;
+  }
   .tools :deep(.v-input) {
     grid-column: 1/-1;
+  }
+  .bar {
+    margin-top: 0;
   }
   .gallery {
     grid-template-columns: 1fr 1fr;
@@ -448,6 +772,7 @@ select {
     gap: 0;
   }
   .bar select {
+    max-width: 110px;
     padding: 0 2px;
   }
   .rows small {
