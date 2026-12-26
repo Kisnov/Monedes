@@ -4,6 +4,8 @@ import {useRoute, useRouter} from 'vue-router'
 import {useDisplay, useTheme} from 'vuetify'
 import {appTitle} from "@/composables/appTitle.js";
 import FileUploaderView from '@/components/FileUploaderView.vue'
+import Collection from '@/components/Collection.vue'
+const catalog = ref(null)
 import CoinListView from "@/components/CoinListView.vue";
 import SettingsView from "@/components/SettingsView.vue";
 import AboutView from "@/components/AboutView.vue";
@@ -146,7 +148,7 @@ onMounted(async () => {
 
   await refreshApp();
 
-  if (urlParam) {
+  if (urlParam && !serverFileList.value.includes("collection.db")) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
   } else if (serverFileList.value.length === 1) {
@@ -193,7 +195,7 @@ const openFile = async (file, connection_type) => {
   if (ret) {
     collectionSettings.value = ret;
 
-    await coinListViewRef.value.onOpenFile()
+    if (!ret.editable) await coinListViewRef.value.onOpenFile()
   }
 
   stopClearWatch()
@@ -210,7 +212,13 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
-    <v-app-bar color="primary">
+    <v-app-bar v-if="collectionSettings.editable" color="#143e37" :elevation="0">
+      <v-btn v-if="route.name==='images'" icon="mdi-arrow-left" aria-label="Volver" @click="router.back()"/>
+      <v-icon v-else style="margin:0 10px 0 18px" color="#edc588" size="30" icon="mdi-circle-multiple-outline"/>
+      <v-toolbar-title style="font: bold 24px Georgia,serif">Monedes</v-toolbar-title>
+      <v-btn v-if="route.name!=='images'" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" style="margin-right:7px"/>Estadísticas</v-btn>
+    </v-app-bar>
+    <v-app-bar v-else color="primary">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
         @click="drawer = !drawer"
       ></v-app-bar-nav-icon>
@@ -256,7 +264,11 @@ const handleFileUpload = async (file) => {
       </v-list>
     </v-navigation-drawer>
 
-    <v-main>
+    <v-main v-if="collectionSettings.editable" style="background:#fbfaf7">
+      <Collection ref="catalog" :settings="collectionSettings" v-show="route.name!=='images'"/>
+      <ImagesView v-if="route.name==='images'" class="mx-auto"/>
+    </v-main>
+    <v-main v-else>
       <FileUploaderView v-if="(route.name === 'home' && !isOpened) || route.name === 'open'"
         :onFileUploaded="handleFileUpload" class="mx-auto" />
       <FileServerView v-if="((route.name === 'home' && !isOpened) || route.name === 'open') && isServerAvailable"

@@ -31,13 +31,13 @@ const vuetify = createVuetify({
       light: {
         dark: false,
         colors: {
-          primary: colors.orange.lighten1,
+          primary: '#185c4d',
         }
       },
       dark: {
         dark: true,
         colors: {
-          primary: colors.orange.darken3,
+          primary: colors.orange.lighten1,
         }
       }
     }

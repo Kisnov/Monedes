@@ -6,7 +6,7 @@ import {useSQLite} from "@/composables/useSQLite.js";
 const globalStatus = useGlobalStatus();
 const isNativeApp = import.meta.env.VITE_PLATFORM_ANDROID;
 
-const api = axios.create({
+export const api = axios.create({
 //  baseURL: 'http://localhost:8000',
   timeout: 20000,
 })
@@ -120,7 +120,7 @@ const checkDbVersion = async (settings) => {
       globalStatus.error.value = i18n.global.t('too_old_version');
       return false;
     }
-    else if (settings.version < current_db_version) {
+    else if (!settings.editable && settings.version < current_db_version) {
       globalStatus.warning.value = i18n.global.t('old_version');
     }
     else if (settings.version > current_db_version) {
@@ -238,6 +238,7 @@ export function useService(passwordDialogRef) {
     }
 
     if (Object.keys(settingsDb).length !== 0) {
+      collectionSettings.editable = !!settingsDb.editable;
       collectionSettings.version = settingsDb.version;
       collectionSettings.password = settingsDb.password;
       collectionSettings.type = settingsDb.type;
@@ -397,7 +398,7 @@ export function useService(passwordDialogRef) {
       coinsList = results[1].value.data;
     }
     else {
-      globalStatus.error.value = results[0].reason.message;
+      globalStatus.error.value = results[1].reason.message;
     }
 
     await globalStatus.finishLoading();
@@ -676,7 +677,7 @@ export function useService(passwordDialogRef) {
 
     const photoTypes = ['obverse', 'reverse', 'edge', 'photo1', 'photo2', 'photo3', 'photo4'];
     const promises = photoTypes.map(type =>
-      axios.get('/api/photo', {
+      api.get('/api/photo', {
         params: { f: file, id: coinId, type },
         responseType: 'blob'
       })
