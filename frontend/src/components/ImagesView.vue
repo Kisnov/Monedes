@@ -17,9 +17,14 @@ onMounted(async () => {
   images.value = [];
 
   const photos = await service.getPhotos(coinId);
-  photos.forEach((photo) => {
+  const side = route.query.side
+  const target = side === 'reverse' ? 1 : side === 'obverse' ? 0 : -1
+  photos.forEach((photo, index) => {
     if (photo) {
-      images.value.push(URL.createObjectURL(photo));
+      const url = URL.createObjectURL(photo)
+      images.value.push(url)
+      // Failed requests can shift the positions returned by getPhotosRemote.
+      if (photos.length === 7 && index === target) openLightbox(url)
     }
   });
 })
@@ -39,14 +44,14 @@ const openLightbox = (image) => {
 
 <template>
   <v-container class="pa-0">
-    <div v-for="(image) in images" class="pa-1">
+    <button v-for="(image, index) in images" :key="image" type="button" class="pa-1 w-100"
+            :aria-label="'Ampliar imagen ' + (index + 1)" @click="openLightbox(image)">
       <v-img
         :src="image"
         width="100%"
         class="cursor-pointer"
-        @click="openLightbox(image)"
       />
-    </div>
+    </button>
 
     <v-dialog
       v-model="isOpen"
@@ -59,6 +64,7 @@ const openLightbox = (image) => {
 
         <v-btn
           icon="mdi-close"
+          aria-label="Cerrar ampliación"
           variant="text"
           color="white"
           class="position-absolute top-0 right-0 ma-4"
@@ -77,7 +83,7 @@ const openLightbox = (image) => {
           <img
             :src="selectedImage"
             style="max-width: 100%; max-height: 100vh; object-fit: contain;"
-            alt="Zoomable Image"
+            alt="Imagen ampliada"
           />
         </vue-zoomable>
 

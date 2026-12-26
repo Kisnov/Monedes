@@ -1,5 +1,5 @@
 <script setup>
-import {onMounted, onUnmounted, ref, watch} from "vue";
+import {onUnmounted, ref, watch} from "vue";
 import {useRouter} from "vue-router";
 import StatusItem from "@/components/StatusItem.vue"
 import { imagePresentation, statusPresentation, currentLayout } from "@/composables/useSettings";
@@ -14,6 +14,9 @@ const service = useService();
 
 const images = ref({})
 const coinsList = ref([])
+const collectionId = ref(0)
+const batchSize = 50
+const visibleCount = ref(batchSize)
 const searchVal = ref(null)
 const sortedBy = ref(null)
 const reverseSort = ref(false)
@@ -35,29 +38,20 @@ const props = defineProps({
   isTabletView: Boolean
 });
 
-onMounted(async () => {
-  watch(imagePresentation,async () => {
-    await clearImages();
-    if (imagePresentation.value === 'image' && props.settings.type) {
-      await loadImages();
-    }
-  })
-})
+watch(imagePresentation, clearImages)
 onUnmounted(async () => {
   await clearImages();
 })
 
 const onOpenFile = async () => {
+  collectionId.value++
   await clearImages();
 
   const ret = await service.loadCoins()
   if (ret) {
+    visibleCount.value = batchSize
     coinsList.value = ret.coinsList;
     collectionFilters.value = ret.collectionFilters;
-  }
-
-  if (imagePresentation.value === 'image') {
-    await loadImages();
   }
 
   fields.value = ['title',]
@@ -75,26 +69,7 @@ const onOpenFile = async () => {
     fields.value.push('period')
 }
 
-function base64ToBlobImage(base64) {
-  const byteString = atob(base64);
-  const uint8Array = Uint8Array.from(byteString, c => c.charCodeAt(0));
-
-  return new Blob([uint8Array], { type: 'image/webp' });
-}
-
-const loadImages = async () => {
-  const coin_images = await service.loadImages()
-  coin_images.forEach((coin_image) => {
-    let blob;
-    if (typeof coin_image[1] === 'string')
-      blob = base64ToBlobImage(coin_image[1]);
-    else
-      blob = new Blob([coin_image[1]], { type: 'image/webp' });
-    images.value[coin_image[0]] = URL.createObjectURL(blob);
-  });
-}
-
-const clearImages = async () => {
+async function clearImages() {
   Object.values(images.value).forEach(value => {
     URL.revokeObjectURL(value);
   });
@@ -162,6 +137,7 @@ const onChanged = async () => {
       selectedMint.value
   );
   if (ret) {
+    visibleCount.value = batchSize
     coinsList.value = ret.coinsList;
     collectionFilters.value = ret.collectionFilters;
   }
@@ -171,13 +147,13 @@ const loadImage = async (coinId) => {
   if (coinId in images.value)
     return;
 
+  const cache = images.value
+  cache[coinId] = null
   const img = await service.loadImage(coinId, imagePresentation.value);
+  if (cache !== images.value) return
   if (img) {
     const blob = new Blob([img], { type: 'image/webp' });
     images.value[coinId] = URL.createObjectURL(blob);
-  }
-  else {
-    images.value[coinId] = null;
   }
 }
 
@@ -220,36 +196,25 @@ const onCoinClick = async (coin_id) => {
   <v-container class="pa-0 ma-0">
     <v-list lines="two">
       <v-list-item
-        v-for="coin in coinsList"
+        v-for="coin in coinsList.slice(0, visibleCount)"
         :key="coin[0]"
         :subtitle="generateDescription(coin).join(', ')"
         :title="coin[1]"
         @click="onCoinClick(coin[0])"
         class="pa-1"
       >
-        <template v-slot:prepend v-if="imagePresentation === 'obverse'">
-          <v-lazy :width="56">
-            <v-img :src="images[coin[0]]" :width="56" max-height="56" :tmp="loadImage(coin[0])" />
-          </v-lazy>
-        </template>
-        <template v-slot:prepend v-else-if="imagePresentation === 'reverse'">
-          <v-lazy :width="56">
-            <v-img :src="images[coin[0]]" :width="56" max-height="56" :tmp="loadImage(coin[0])" />
-          </v-lazy>
-        </template>
-        <template v-slot:prepend v-else-if="imagePresentation === 'both'">
-          <v-lazy :width="100">
-            <v-img :src="images[coin[0]]" :width="100" max-height="56" :tmp="loadImage(coin[0])" />
-          </v-lazy>
-        </template>
-        <template v-slot:prepend v-else>
-          <v-img :src="images[coin[0]]" :width="100" max-height="56" />
+        <template v-slot:prepend>
+          <div :key="collectionId + imagePresentation" v-intersect="visible => visible && loadImage(coin[0])">
+            <v-img :src="images[coin[0]]" :width="['obverse', 'reverse'].includes(imagePresentation) ? 56 : 100" height="56" />
+          </div>
         </template>
         <template v-slot:append>
           <StatusItem :status="coin[2]" :statuses="settings.statuses" :statusPresentation="statusPresentation" />
         </template>
       </v-list-item>
     </v-list>
+    <div v-if="visibleCount < coinsList.length" :key="visibleCount"
+         v-intersect="visible => { if (visible) visibleCount += batchSize }" style="height: 1px" />
   </v-container>
 </template>
 

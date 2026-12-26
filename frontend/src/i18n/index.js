@@ -50,10 +50,7 @@ let messages = {
     bg, de, en, es, it, nl, pt, ru, tr, uk,
 }
 
-const currentLocale = () => localStorage.locale
-    || languageList[navigator.language] && navigator.language
-    || languageList[navigator.language.substring(0, 2)] && navigator.language.substring(0, 2)
-    || "en"
+const currentLocale = () => localStorage.locale || 'es'
 
 export function setLocale(locale) {
 //  i18n.global.locale.value = locale

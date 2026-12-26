@@ -2,12 +2,11 @@ import axios from "axios";
 import {useGlobalStatus} from "@/composables/useGlobalStatus.js";
 import i18n from "@/i18n/index.js";
 import {useSQLite} from "@/composables/useSQLite.js";
-import { useDevicePixelRatio } from '@vueuse/core'
 
 const globalStatus = useGlobalStatus();
 const isNativeApp = import.meta.env.VITE_PLATFORM_ANDROID;
 
-const api = axios.create({
+export const api = axios.create({
 //  baseURL: 'http://localhost:8000',
   timeout: 20000,
 })
@@ -121,7 +120,7 @@ const checkDbVersion = async (settings) => {
       globalStatus.error.value = i18n.global.t('too_old_version');
       return false;
     }
-    else if (settings.version < current_db_version) {
+    else if (!settings.editable && settings.version < current_db_version) {
       globalStatus.warning.value = i18n.global.t('old_version');
     }
     else if (settings.version > current_db_version) {
@@ -239,6 +238,7 @@ export function useService(passwordDialogRef) {
     }
 
     if (Object.keys(settingsDb).length !== 0) {
+      collectionSettings.editable = !!settingsDb.editable;
       collectionSettings.version = settingsDb.version;
       collectionSettings.password = settingsDb.password;
       collectionSettings.type = settingsDb.type;
@@ -398,7 +398,7 @@ export function useService(passwordDialogRef) {
       coinsList = results[1].value.data;
     }
     else {
-      globalStatus.error.value = results[0].reason.message;
+      globalStatus.error.value = results[1].reason.message;
     }
 
     await globalStatus.finishLoading();
@@ -471,36 +471,6 @@ export function useService(passwordDialogRef) {
     return {coinsList, collectionFilters};
   }
 
-  const loadImages = async () => {
-    if (connection_type === 'local')
-      return loadImagesLocal();
-    else if (connection_type === 'remote')
-      return loadImagesRemote(connected_file);
-  }
-
-  const loadImagesRemote = async (file) => {
-    try {
-      const { data } = await api.get('/api/images', {params: {f: file}});
-
-      if (Array.isArray(data)) {
-        return data;
-      }
-    }
-    catch (err) {
-      globalStatus.error.value = err?.message || err;
-    }
-
-    return [];
-  }
-
-  const loadImagesLocal = async () => {
-    let sql = `
-        SELECT coins.id, images.image
-        FROM coins LEFT OUTER JOIN images ON images.id = coins.image
-      `
-    return await executeQuery(sql);
-  }
-
   const loadImage = async (coinId, type) => {
     if (connection_type === 'local')
       return loadImageLocal(coinId, type);
@@ -510,8 +480,7 @@ export function useService(passwordDialogRef) {
 
   const loadImageRemote = async (coinId, type, file) => {
     let photo = null;
-    const { pixelRatio } = useDevicePixelRatio();
-    const maxHeight = 56*pixelRatio.value;
+    const maxHeight = Math.round(56 * (window.devicePixelRatio || 1));
 
     try {
       const response = await api.get('/api/photo',
@@ -530,7 +499,10 @@ export function useService(passwordDialogRef) {
 
   const loadImageLocal = async (coinId, type) => {
     let sql
-    if (type === 'obverse') {
+    if (type === 'image') {
+      sql = 'SELECT images.image FROM coins LEFT JOIN images ON coins.image = images.id WHERE coins.id=?'
+    }
+    else if (type === 'obverse') {
       sql = `SELECT obverseimg.image FROM coins
           LEFT JOIN photos AS obverseimg ON coins.obverseimg = obverseimg.id
           WHERE coins.id=?`
@@ -550,8 +522,7 @@ export function useService(passwordDialogRef) {
     const results = await executeQuery(sql, [coinId,])
     let img
     if (type === 'both') {
-      const { pixelRatio } = useDevicePixelRatio();
-      const maxHeight = 56*pixelRatio.value;
+      const maxHeight = Math.round(56 * (window.devicePixelRatio || 1));
       let aspectRatio
       let img1 = null, img2 = null
       let newWidth1 = 0, newWidth2 = 0
@@ -706,7 +677,7 @@ export function useService(passwordDialogRef) {
 
     const photoTypes = ['obverse', 'reverse', 'edge', 'photo1', 'photo2', 'photo3', 'photo4'];
     const promises = photoTypes.map(type =>
-      axios.get('/api/photo', {
+      api.get('/api/photo', {
         params: { f: file, id: coinId, type },
         responseType: 'blob'
       })
@@ -845,7 +816,6 @@ export function useService(passwordDialogRef) {
     openLocalFile,
     openUrlFile,
     loadCoins,
-    loadImages,
     loadImage,
     getDetails,
     getPhotos,

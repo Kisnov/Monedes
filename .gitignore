@@ -1,1 +1,8 @@
 /.idea
+
+/data/
+*.db
+*.db-*
+*.sqlite*
+.env
+.env.*
