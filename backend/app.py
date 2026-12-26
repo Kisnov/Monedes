@@ -3,6 +3,7 @@ import secrets
 import jwt
 from fastapi import Request
 import editor
+import numista
 import os
 import sqlite3
 from io import BytesIO
@@ -64,6 +65,7 @@ async def private_api(request: Request, call_next):
 
 
 app.include_router(editor.router, dependencies=[Depends(get_api_key)])
+app.include_router(numista.router, dependencies=[Depends(get_api_key)])
 
 
 def sqlite_connect(file):
@@ -103,7 +105,7 @@ def coins(f, search=None, sort=None, reverse: bool = False, status_filter=None, 
 
     fields = "id, title, status, subjectshort, value, unit, year, mintmark, series, country"
     if os.getenv("EDIT_DB"):
-        fields += ", catalognum1, catalognum2, image, mint, type, period"
+        fields += ", catalognum1, catalognum2, image, mint, type, period, weight, diameter"
     sql = f"SELECT {fields} FROM coins"
     params = []
     sql_filters = []
