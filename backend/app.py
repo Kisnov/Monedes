@@ -1,4 +1,8 @@
 import base64
+import secrets
+import jwt
+from fastapi import Request
+import editor
 import os
 import sqlite3
 from io import BytesIO
@@ -7,7 +11,6 @@ from fastapi.security.api_key import APIKeyHeader
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from PIL import Image
-from starlette import status
 from _version import __version__
 
 
@@ -25,18 +28,50 @@ app = FastAPI(
 )
 
 
-async def get_api_key(header_key: str = Security(api_key_header)):
-    if header_key == API_KEY:
+issuer = os.getenv("ACCESS_ISSUER", "").rstrip("/")
+audience = os.getenv("ACCESS_AUD")
+owners = {e.strip().casefold() for e in os.getenv("ACCESS_EMAIL", "").split(",") if e.strip()}
+keys = jwt.PyJWKClient(issuer + "/cdn-cgi/access/certs", timeout=5) if issuer else None
+
+
+def get_api_key(request: Request, header_key: str = Security(api_key_header)):
+    if issuer or audience or owners:
+        token = request.headers.get("Cf-Access-Jwt-Assertion")
+        if keys and token and audience and owners:
+            try:
+                key = keys.get_signing_key_from_jwt(token)
+                claims = jwt.decode(token, key.key, algorithms=["RS256"], issuer=issuer,
+                                    audience=audience, options={"require": ["exp", "email", "iat"]})
+                if claims["email"].casefold() in owners:
+                    return claims["email"]
+            except jwt.PyJWTError:
+                pass
+    elif API_KEY and header_key and secrets.compare_digest(header_key, API_KEY):
         return header_key
-    raise HTTPException(
-        status_code=status.HTTP_403_FORBIDDEN,
-        detail="Could not validate API Key"
-    )
+    raise HTTPException(403, "Access denied")
+
+
+@app.middleware("http")
+async def private_api(request: Request, call_next):
+    if request.method in {"POST", "PATCH"} and request.headers.get("content-type", "").split(";")[0] != "application/json":
+        return Response(status_code=415)
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "private, no-store"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+app.include_router(editor.router, dependencies=[Depends(get_api_key)])
 
 
 def sqlite_connect(file):
-    file_uri = f"file:{DATA_PATH}/{file}?mode=ro"
-    return sqlite3.connect(file_uri, uri=True)
+    root = Path(DATA_PATH).resolve()
+    db = (root / file).resolve()
+    if not db.is_relative_to(root) or file not in filelist():
+        raise HTTPException(404, "Collection unavailable")
+    return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
 
 
 @app.get("/api/version")
@@ -66,16 +101,16 @@ def coins(f, search=None, sort=None, reverse: bool = False, status_filter=None, 
     con = sqlite_connect(file)
     cur = con.cursor()
 
-    sql = """
-        SELECT coins.id, title, status, subjectshort, value, unit, year, mintmark, series, country
-        FROM coins
-    """
-
+    fields = "id, title, status, subjectshort, value, unit, year, mintmark, series, country"
+    if os.getenv("EDIT_DB"):
+        fields += ", catalognum1, catalognum2, image, mint, type, period"
+    sql = f"SELECT {fields} FROM coins"
     params = []
     sql_filters = []
     if search:
-        sql_filters.append("title LIKE ?")
-        params.append(f"%{search}%")
+        searchable = ("title", "country", "year", "unit", "series", "subjectshort", "mint", "mintmark")
+        sql_filters.append("(" + " OR ".join(f"{field} LIKE ?" for field in searchable) + ")")
+        params.extend([f"%{search}%"] * len(searchable))
 
     fields_map = {
         'status': status_filter,
@@ -91,11 +126,14 @@ def coins(f, search=None, sort=None, reverse: bool = False, status_filter=None, 
             sql_filters.append(f"{field} = ?")
             params.append(value)
         elif value == '':
-            sql_filters.append(f"{field} IS NULL OR {field} = ''")
+            sql_filters.append(f"({field} IS NULL OR {field} = '')")
 
     if sql_filters:
         sql += f" WHERE {' AND '.join(sql_filters)}"
 
+    if sort and sort not in {"title", *fields_map}:
+        con.close()
+        raise HTTPException(400, "Invalid sort field")
     if sort:
         sql += f" ORDER BY {sort}"
     else:
@@ -282,6 +320,8 @@ def photo(f, id, type, max_height: int | None = None):
     data = res.fetchall()
     con.close()
 
+    if not data:
+        raise HTTPException(404, "Coin unavailable")
     img = None
     if img_type == 'both':
         img1 = None
@@ -405,6 +445,8 @@ def settings(f):
         field_title = field_data[1]
         collection_settings['fields'][field_name] = field_title
 
+    target = os.getenv('EDIT_DB')
+    collection_settings['editable'] = bool(target and Path(target).resolve() == (Path(DATA_PATH) / f).resolve())
     return collection_settings
 
 
