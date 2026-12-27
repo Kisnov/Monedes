@@ -133,7 +133,7 @@ def version():
 @app.get("/api/filelist", dependencies=[Depends(get_api_key)])
 def filelist():
     root = Path(DATA_PATH).resolve()
-    if os.getenv("EDIT_DB"):
+    if library.enabled():
         return sorted(p.name for p in root.glob("*.db") if library.valid_name(p.name) and not p.is_symlink() and p.is_file())
     db_files = []
     for file_path in sorted(root.rglob('*.db'),
@@ -497,8 +497,7 @@ def settings(f):
         field_title = field_data[1]
         collection_settings['fields'][field_name] = field_title
 
-    target = os.getenv('EDIT_DB')
-    collection_settings['editable'] = bool(target and library.managed_path(f))
+    collection_settings['editable'] = library.enabled() and library.valid_name(f) and not (Path(DATA_PATH) / f).is_symlink()
     return collection_settings
 
 

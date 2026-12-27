@@ -16,7 +16,7 @@ import {currentTheme, serverUrl, apiKey, currentLayout} from "@/composables/useS
 import PasswordDialog from '@/components/PasswordDialog.vue'
 import FileServerView from "@/components/FileServerView.vue";
 import {useGlobalStatus} from "@/composables/useGlobalStatus.js";
-import {useService} from "@/composables/useService.js";
+import {api, useService} from "@/composables/useService.js";
 import UpdatedPrompt from "@/components/UpdatedPrompt.vue";
 import i18n from "@/i18n";
 
@@ -151,7 +151,8 @@ onMounted(async () => {
   if (urlParam && !serverFileList.value.includes("collection.db")) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
-  } else if (serverFileList.value.includes('collection.db')) {
+  } else if (serverFileList.value.includes('collection.db') && (serverFileList.value.length === 1 ||
+      (await api.get('/api/settings', { params: { f: 'collection.db' } })).data.editable)) {
     const file = sessionStorage.getItem('catalogFile')
     if (file && file !== 'collection.db' && serverFileList.value.includes(file)) {
       await openFile(file, 'remote')

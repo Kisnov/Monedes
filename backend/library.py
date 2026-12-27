@@ -32,11 +32,15 @@ class Finish(BaseModel):
     upload: str = Field(pattern=r"^[a-f0-9]{32}$")
 
 
-def root():
+def enabled():
     folder = Path("data").absolute()
-    if os.getenv("EDIT_DB") != str(folder / "collection.db") or folder.is_symlink():
+    return os.getenv("EDIT_DB") == str(folder / "collection.db") and not folder.is_symlink()
+
+
+def root():
+    if not enabled():
         raise HTTPException(503, "editor_disabled")
-    return folder
+    return Path("data").absolute()
 
 
 def valid_name(name):

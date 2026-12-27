@@ -4,7 +4,6 @@ import re
 import unicodedata
 from collections import defaultdict
 from contextlib import ExitStack
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
@@ -28,22 +27,25 @@ class Selection(Source):
     ids: list[Annotated[int, Field(gt=0, le=2**53 - 1)]] = Field(min_length=1)
 
 
-def revision(db, source):
-    # Both files are managed locally. Include WAL updates, but not transient locks.
+def revision(db, source, tables):
+    # Read the same SQLite snapshots used for preview/copy. Stream one row at a
+    # time so large collections and photos do not need to fit in memory.
     digest = hashlib.sha256()
-    for schema, name in (("src", source), ("main", current_file.get())):
-        path = managed_path(name)
-        digest.update(name.encode())
-        for file in (path, Path(str(path) + "-wal")):
-            try:
-                stat = file.stat()
-            except FileNotFoundError:
+    digest.update(repr((source, current_file.get())).encode())
+    for schema in ("main", "src"):
+        for table in (tables if schema == "src" else ("coins", "tags")):
+            if table not in tables:
                 continue
-            digest.update(str((stat.st_ino, stat.st_size, stat.st_mtime_ns)).encode())
-        # Two commits may share a filesystem timestamp. Bind all specimen
-        # fields, including photo references, to the reviewed snapshot.
-        for row in db.execute(f"SELECT * FROM {schema}.coins ORDER BY id"):
-            digest.update(repr(tuple(row)).encode())
+            digest.update(table.encode())
+            order = "coin_id, tag_id" if table == "coins_tags" else "id"
+            for row in db.execute(f"SELECT * FROM {schema}.{table} ORDER BY {order}"):
+                for value in row:
+                    if isinstance(value, bytes):
+                        digest.update(b"blob")
+                        digest.update(hashlib.sha256(value).digest())
+                    else:
+                        digest.update(repr(value).encode())
+                    digest.update(b"\0")
     return digest.hexdigest()
 
 
@@ -98,8 +100,8 @@ def keys(row):
 def preview(body: Source):
     with editor.collection() as db:
         db.execute("BEGIN")
-        attach(db, body.source)
-        token = revision(db, body.source)
+        tables = attach(db, body.source)
+        token = revision(db, body.source, tables)
         query = "SELECT id,title,country,year,value,unit,catalognum1,catalognum2 FROM "
         matches = defaultdict(dict)
         for coin in db.execute(query + "main.coins ORDER BY id"):
@@ -153,7 +155,12 @@ def copy_rows(db, tables, ids):
             old_id = parent[0]
         parent_id = mapped["tags"].get(old_id, old_id)
         for item in reversed(chain):
-            parent_id = copy("tags", "id", item, {"parent_id": parent_id})
+            existing = db.execute(
+                "SELECT id FROM main.tags WHERE parent_id IS ? "
+                "AND tag = (SELECT tag FROM src.tags WHERE id=?) ORDER BY id LIMIT 1",
+                (parent_id, item),
+            ).fetchone()
+            parent_id = existing[0] if existing else copy("tags", "id", item, {"parent_id": parent_id})
             mapped["tags"][item] = parent_id
         return parent_id
 
@@ -181,7 +188,7 @@ def confirm(body: Selection):
         raise HTTPException(422, "duplicate_ids")
     with ExitStack() as snapshots, editor.collection(write=True) as db:
         tables = attach(db, body.source)
-        if revision(db, body.source) != body.revision:
+        if revision(db, body.source, tables) != body.revision:
             raise HTTPException(409, "merge_changed")
         snapshots.enter_context(editor.backup())
         copy_rows(db, tables, body.ids)

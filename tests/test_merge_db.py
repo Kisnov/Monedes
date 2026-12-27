@@ -63,6 +63,19 @@ class MergeTest(unittest.TestCase):
         with self.assertRaises(HTTPException):
             merge_db.confirm(selection)
 
+    def test_reuse_tag_tree_and_check_source_photos(self):
+        selection = self.selection([3])
+        with closing(sqlite3.connect(self.source)) as db:
+            db.executescript("UPDATE photos SET image=x'05';")
+        with self.assertRaises(HTTPException) as exc:
+            merge_db.confirm(selection)
+        self.assertEqual(exc.exception.detail, "merge_changed")
+        for _ in range(2):
+            merge_db.confirm(self.selection([3]))
+        with closing(sqlite3.connect(self.path)) as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM tags").fetchone(), (3,))
+            self.assertEqual(db.execute("SELECT count(DISTINCT tag_id) FROM coins_tags").fetchone(), (1,))
+
     def test_rollback_after_first_row(self):
         with self.assertRaises(HTTPException):
             merge_db.confirm(self.selection([3, 999]))
