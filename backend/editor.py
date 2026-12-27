@@ -1,8 +1,9 @@
-"""Opt-in editing for one server-owned copy of an OpenNumismat v10 database."""
+"""Opt-in editing for server-owned copies of an OpenNumismat v10 database."""
 import base64
 import hashlib
 import json
 import logging
+import library
 import os
 import sqlite3
 from contextlib import ExitStack, closing, contextmanager, suppress
@@ -59,12 +60,11 @@ class Update(Changes):
 
 @contextmanager
 def collection(write=False):
-    path = Path("data/collection.db").absolute()
-    if os.getenv("EDIT_DB") != str(path) or path.is_symlink() or not path.is_file():
-        raise HTTPException(503, "editor_disabled")
+    path = library.managed_path(library.current_file.get())
     try:
         mode = "rw" if write else "ro"
         with closing(sqlite3.connect(f"{path.as_uri()}?mode={mode}", uri=True)) as db:
+            db.execute("PRAGMA trusted_schema=OFF")
             db.row_factory = sqlite3.Row
             with db:
                 if write:
@@ -84,6 +84,12 @@ def backup():
     root = Path(os.environ.get("BACKUP_DIR") or "/app/backups").resolve()
     if root.is_relative_to(Path("data").resolve()) or not root.is_dir():
         raise HTTPException(503, "backup_unavailable")
+    if library.current_file.get() != "collection.db":
+        folder = root / hashlib.sha256(library.current_file.get().encode()).hexdigest()
+        if folder.is_symlink():
+            raise HTTPException(503, "backup_unavailable")
+        folder.mkdir(exist_ok=True)
+        root = folder
     stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
     with NamedTemporaryFile(dir=root, suffix=".part", delete_on_close=False) as tmp:
         tmp.close()

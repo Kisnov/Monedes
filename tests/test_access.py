@@ -45,7 +45,7 @@ class CacheTest(unittest.TestCase):
     def test_revalidate_entry_points_without_disabling_asset_cache(self):
         for path in ("/", "/index.html", "/sw.js", "/api/coins", "/assets/index-demo.js"):
             with self.subTest(path=path):
-                request = SimpleNamespace(method="GET", url=SimpleNamespace(path=path))
+                request = SimpleNamespace(method="GET", query_params={}, url=SimpleNamespace(path=path))
                 response = asyncio.run(app.private_api(request, AsyncMock(return_value=app.Response())))
                 expected = None if path.startswith("/assets/") else "private, no-store"
                 self.assertEqual(response.headers.get("Cache-Control"), expected)

@@ -151,6 +151,15 @@ onMounted(async () => {
   if (urlParam && !serverFileList.value.includes("collection.db")) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
+  } else if (serverFileList.value.includes('collection.db')) {
+    const file = sessionStorage.getItem('catalogFile')
+    if (file && file !== 'collection.db' && serverFileList.value.includes(file)) {
+      await openFile(file, 'remote')
+    }
+    if (!collectionSettings.value.editable) {
+      sessionStorage.removeItem('catalogFile')
+      await openFile('collection.db', 'remote')
+    }
   } else if (serverFileList.value.length === 1) {
     await openFile(serverFileList.value[0], 'remote')
   }
@@ -193,6 +202,7 @@ const openFile = async (file, connection_type) => {
   }
 
   if (ret) {
+    if (ret.editable) ret.file = file
     collectionSettings.value = ret;
 
     if (!ret.editable) await coinListViewRef.value.onOpenFile()
@@ -265,7 +275,7 @@ const handleFileUpload = async (file) => {
     </v-navigation-drawer>
 
     <v-main v-if="collectionSettings.editable" style="background:#fbfaf7">
-      <Collection ref="catalog" :settings="collectionSettings" v-show="route.name!=='images'"/>
+      <Collection ref="catalog" :settings="collectionSettings" :files="serverFileList" v-show="route.name!=='images'"/>
       <ImagesView v-if="route.name==='images'" class="mx-auto"/>
     </v-main>
     <v-main v-else>
