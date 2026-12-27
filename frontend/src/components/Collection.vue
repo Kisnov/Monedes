@@ -276,18 +276,19 @@ function choose(name) {
       <section>
         <header>
           <h2 id="filter-title">{{ fields[facet] }}</h2>
-          <button @click="filters[facet].clear()">Limpiar selección</button>
+          <button @click="filters[facet].clear()">Desmarcar todo</button>
         </header>
-        <input v-model="searchChoice" type="search" autofocus placeholder="Buscar opciones" aria-label="Buscar opciones" />
-        <p>Incluye uno o varios valores, o excluye los que quieras ocultar.</p>
+        <input v-if="options[facet].length > 10" v-model="searchChoice" type="search" autofocus placeholder="Buscar opciones" aria-label="Buscar opciones" />
+        <p>Marca varios valores o pulsa ⊘ para ocultarlos.</p>
         <div class="choices" :key="facet + searchChoice">
           <div v-for="[v, n] in choices" :key="v" class="choice">
-            <span>{{ label(facet, v) }} <small>({{ n }})</small></span>
-            <button v-for="include in [true, false]" :key="String(include)"
-              :aria-label="(include ? 'Incluir ' : 'Excluir ') + label(facet, v)"
-              :aria-pressed="filters[facet].get(v) === include" @click="toggle(v, include)">
-              {{ include ? 'Incluir' : 'Excluir' }}
-            </button>
+            <label :class="{ hiddenChoice: filters[facet].get(v) === false }">
+              <input type="checkbox" :checked="filters[facet].get(v) === true" @change="toggle(v, true)" />
+              <span>{{ label(facet, v) }} <small>({{ n }})</small></span>
+            </label>
+            <button :aria-label="'Ocultar ' + label(facet, v)"
+              :title="filters[facet].get(v) === false ? 'Dejar de ocultar' : 'Ocultar'"
+              :aria-pressed="filters[facet].get(v) === false" @click="toggle(v, false)">⊘</button>
           </div>
           <p v-if="!choices.length">Sin opciones. Prueba otra búsqueda o quita otros filtros.</p>
         </div>
@@ -534,7 +535,7 @@ small {
   gap: 12px;
   margin-top: 10px;
 }
-.facet, dialog input {
+.facet, dialog input[type=search] {
   min-width: 0;
   min-height: 46px;
   padding: 0 10px;
@@ -568,14 +569,21 @@ dialog section {
 dialog button { min-height: 44px; border-radius: 6px; padding: 0 8px; font-size: 14px; }
 dialog p { color: #536460; font-size: 14px; }
 .choices { overflow-y: auto; overscroll-behavior: contain; }
-.choice { padding: 5px 0; border-top: 1px solid #dee5df; }
+.choice { border-top: 1px solid #dee5df; }
 .choice span { flex: 1; overflow-wrap: anywhere; }
-.choice button { border: 1px solid #879990; }
+.choice label { display: flex; gap: 10px; align-items: center; flex: 1; min-height: 36px; cursor: pointer; }
+.choice input { width: 16px; height: 16px; accent-color: #185c4d; }
+.choice button { width: 36px; min-height: 36px; font-size: 21px; }
+.choice .hiddenChoice { text-decoration: line-through; color: #83341f; }
+@media (pointer: coarse) {
+  .choice label, .choice button { min-height: 44px; }
+  .choice button { width: 44px; }
+}
 .choice button[aria-pressed=false]:hover, dialog header button:hover { background: #edf5f1; }
-.choice [aria-pressed=true], .done { background: #185c4d; color: white; }
+.done { background: #185c4d; color: white; }
 .choice button:last-child[aria-pressed=true] { background: #913922; }
 .applied button.excluded:not(.v-btn) { background: #fff0e9; color: #83341f; border-color: #c78875; }
-.facet:focus-visible, dialog :focus-visible { outline: 2px solid #185c4d; outline-offset: -3px; }
+.facet:focus-visible, dialog :focus-visible:not([type=checkbox]) { outline: 2px solid #185c4d; outline-offset: -3px; }
 dialog button[aria-pressed=true]:focus-visible, .done:focus-visible { outline-color: white; }
 .applied {
   display: flex;
