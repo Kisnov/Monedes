@@ -1,6 +1,6 @@
 <script setup>
 import { useRoute } from 'vue-router'
-import { computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
+import { nextTick, computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, useService } from '../composables/useService'
 import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
@@ -51,8 +51,30 @@ const collator = new Intl.Collator('es', {
   numeric: true,
   sensitivity: 'base',
 })
-const filters = reactive(Object.fromEntries(Object.keys(fields).map((k) => [k, ''])))
-const active = computed(() => Object.keys(filters).filter((k) => filters[k]))
+const filters = reactive(Object.fromEntries(Object.keys(fields).map(k => [k, new Map()])))
+const active = computed(() => Object.keys(filters).filter(k => filters[k].size))
+const inclusions = computed(() => new Set(active.value.filter(k => [...filters[k].values()].includes(true))))
+function accepts(k, v) {
+  return filters[k].get(v) ?? !inclusions.value.has(k)
+}
+const facet = ref('country')
+const searchChoice = ref('')
+const picker = ref(null)
+async function openFilter(k) {
+  facet.value = k
+  searchChoice.value = ''
+  await nextTick()
+  picker.value.showModal()
+  picker.value.querySelector(".choices").scrollTop = 0
+}
+function toggle(v, include) {
+  const selection = filters[facet.value]
+  if (selection.get(v) === include) selection.delete(v)
+  else selection.set(v, include)
+}
+const choices = computed(() => options.value[facet.value].filter(([v]) =>
+  normalize(label(facet.value, v)).includes(normalize(searchChoice.value.trim()))
+))
 const extraCount = computed(() => active.value.filter((k) => k !== 'country' && k !== 'status').length)
 const group = ref('country')
 function value(c, k) {
@@ -76,7 +98,7 @@ const options = computed(() => {
   const keys = Object.keys(fields)
   const totals = Object.fromEntries(keys.map((k) => [k, new Map()]))
   for (const c of matching.value) {
-    const excluded = active.value.filter((k) => value(c, k) !== filters[k])
+    const excluded = active.value.filter((k) => !accepts(k, value(c, k)))
     if (excluded.length > 1) continue
     for (const k of excluded.length ? excluded : keys) {
       const v = value(c, k)
@@ -84,7 +106,7 @@ const options = computed(() => {
     }
   }
   return Object.fromEntries(keys.map((k) => {
-    if (filters[k] && !totals[k].has(filters[k])) totals[k].set(filters[k], 0)
+    for (const v of filters[k].keys()) if (!totals[k].has(v)) totals[k].set(v, 0)
     return [k, [...totals[k]].sort(([a], [b]) =>
       k === 'year' ? Number(b) - Number(a) : collator.compare(label(k, a), label(k, b))
     )]
@@ -116,7 +138,7 @@ function sortBy(k) {
   order.value = order.value === k ? '-' + k : k
 }
 const results = computed(() => {
-  const rows = matching.value.filter((c) => active.value.every((k) => value(c, k) === filters[k]))
+  const rows = matching.value.filter((c) => active.value.every((k) => accepts(k, value(c, k))))
   if (order.value === 'recent') rows.reverse()
   const k = sortKey.value
   if (k in columns) {
@@ -157,7 +179,7 @@ async function preview(c) {
 }
 function reset() {
   query.value = ''
-  for (const k of active.value) filters[k] = ''
+  for (const k of active.value) filters[k].clear()
   missing.value = false
 }
 let requestId = 0
@@ -186,7 +208,8 @@ function showMissing() {
   stats.value = false
 }
 function choose(name) {
-  filters[group.value] = name
+  filters[group.value].clear()
+  filters[group.value].set(name, true)
   if (extraCount.value) expanded.value = true
   stats.value = false
 }
@@ -215,12 +238,11 @@ function choose(name) {
         @click:clear="query = ''"
         @update:model-value="(v) => (query = v || '')"
       />
-      <select v-for="k in ['country', 'status']" :key="k" v-model="filters[k]" :aria-label="fields[k]">
-        <option value="">{{ fields[k] }}</option>
-        <option v-for="[v, n] in options[k]" :key="v" :value="v">
-          {{ label(k, v) }} ({{ n }})
-        </option>
-      </select>
+      <button v-for="k in ['country', 'status']" :key="k"
+        class="facet" :class="{ chosen: filters[k].size }" aria-haspopup="dialog" @click="openFilter(k)">
+        {{ fields[k] }}{{ filters[k].size ? ' · ' + filters[k].size : '' }}
+        <v-icon icon="mdi-chevron-down" size="18" />
+      </button>
       <label class="missing"><input v-model="missing" type="checkbox" /> Sin miniatura</label>
       <button
         class="more"
@@ -233,23 +255,45 @@ function choose(name) {
       </button>
     </div>
     <div id="extra-filters" class="extra" :class="{ expanded }">
-      <select
-        v-for="k in ['year', 'series', 'mint', 'type', 'period', 'denomination']"
-        :key="k"
-        v-model="filters[k]"
-        :aria-label="fields[k]"
-      >
-        <option value="">{{ fields[k] }}</option>
-        <option v-for="[v, n] in options[k]" :key="v" :value="v">{{ label(k, v) }} ({{ n }})</option>
-      </select>
+      <button v-for="k in ['year', 'series', 'mint', 'type', 'period', 'denomination']" :key="k"
+        class="facet" :class="{ chosen: filters[k].size }" aria-haspopup="dialog" @click="openFilter(k)">
+        {{ fields[k] }}{{ filters[k].size ? ' · ' + filters[k].size : '' }}
+        <v-icon icon="mdi-chevron-down" size="18" />
+      </button>
     </div>
     <div v-if="active.length || query || missing" class="applied" role="group" aria-label="Filtros activos">
-      <button v-for="k in active" :key="k" :aria-label="'Quitar ' + fields[k]" @click="filters[k] = ''">
-        <span>{{ fields[k] }}: {{ label(k, filters[k]) }}</span>
-        <v-icon icon="mdi-close" size="16" />
-      </button>
+      <template v-for="k in active" :key="k">
+        <button v-for="[v, include] in filters[k]" :key="v" :class="{ excluded: !include }"
+          :aria-label="'Quitar ' + (include ? '' : 'exclusión de ') + fields[k] + ': ' + label(k, v)"
+          @click="filters[k].delete(v)">
+          <span>{{ include ? '' : 'Excluir · ' }}{{ fields[k] }}: {{ label(k, v) }}</span>
+          <v-icon icon="mdi-close" size="16" />
+        </button>
+      </template>
       <v-btn variant="text" size="small" @click="reset">Limpiar</v-btn>
     </div>
+    <dialog ref="picker" aria-labelledby="filter-title" @click.self="picker.close()">
+      <section>
+        <header>
+          <h2 id="filter-title">{{ fields[facet] }}</h2>
+          <button @click="filters[facet].clear()">Limpiar selección</button>
+        </header>
+        <input v-model="searchChoice" type="search" autofocus placeholder="Buscar opciones" aria-label="Buscar opciones" />
+        <p>Incluye uno o varios valores, o excluye los que quieras ocultar.</p>
+        <div class="choices" :key="facet + searchChoice">
+          <div v-for="[v, n] in choices" :key="v" class="choice">
+            <span>{{ label(facet, v) }} <small>({{ n }})</small></span>
+            <button v-for="include in [true, false]" :key="String(include)"
+              :aria-label="(include ? 'Incluir ' : 'Excluir ') + label(facet, v)"
+              :aria-pressed="filters[facet].get(v) === include" @click="toggle(v, include)">
+              {{ include ? 'Incluir' : 'Excluir' }}
+            </button>
+          </div>
+          <p v-if="!choices.length">Sin opciones. Prueba otra búsqueda o quita otros filtros.</p>
+        </div>
+        <button class="done" @click="picker.close()">Ver resultados ({{ results.length }})</button>
+      </section>
+    </dialog>
     <div class="bar">
       <strong aria-live="polite">{{ results.length }} resultados</strong>
       <v-spacer />
@@ -490,14 +534,49 @@ small {
   gap: 12px;
   margin-top: 10px;
 }
-.extra select {
-  font-size: 14px;
+.facet, dialog input {
+  min-width: 0;
+  min-height: 46px;
+  padding: 0 10px;
+  background: white;
+  border: 1px solid #879990;
+  border-radius: 6px;
+  font-size: 15px;
 }
-.tools select:has(option:not([value='']):checked),
-.extra select:has(option:not([value='']):checked) {
-  background: #e6f0eb;
-  border-color: #185c4d;
+.facet, dialog header, .choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
 }
+.facet.chosen { background: #e6f0eb; border-color: #185c4d; }
+dialog {
+  margin: auto;
+  width: min(460px, 96vw);
+  border: 0;
+  border-radius: 12px;
+  color: #193e36;
+}
+dialog::backdrop { background: #11262385; }
+dialog section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-height: 85dvh;
+  padding: 14px;
+}
+dialog button { min-height: 44px; border-radius: 6px; padding: 0 8px; font-size: 14px; }
+dialog p { color: #536460; font-size: 14px; }
+.choices { overflow-y: auto; overscroll-behavior: contain; }
+.choice { padding: 5px 0; border-top: 1px solid #dee5df; }
+.choice span { flex: 1; overflow-wrap: anywhere; }
+.choice button { border: 1px solid #879990; }
+.choice button[aria-pressed=false]:hover, dialog header button:hover { background: #edf5f1; }
+.choice [aria-pressed=true], .done { background: #185c4d; color: white; }
+.choice button:last-child[aria-pressed=true] { background: #913922; }
+.applied button.excluded:not(.v-btn) { background: #fff0e9; color: #83341f; border-color: #c78875; }
+.facet:focus-visible, dialog :focus-visible { outline: 2px solid #185c4d; outline-offset: -3px; }
+dialog button[aria-pressed=true]:focus-visible, .done:focus-visible { outline-color: white; }
 .applied {
   display: flex;
   flex-wrap: wrap;
