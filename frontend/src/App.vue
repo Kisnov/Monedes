@@ -17,6 +17,7 @@ import PasswordDialog from '@/components/PasswordDialog.vue'
 import FileServerView from "@/components/FileServerView.vue";
 import {useGlobalStatus} from "@/composables/useGlobalStatus.js";
 import {api, useService} from "@/composables/useService.js";
+import WhatsNew from './components/WhatsNew.vue'
 import UpdatedPrompt from "@/components/UpdatedPrompt.vue";
 import i18n from "@/i18n";
 
@@ -227,7 +228,8 @@ const handleFileUpload = async (file) => {
       <v-btn v-if="route.name==='images'" icon="mdi-arrow-left" aria-label="Volver" @click="router.back()"/>
       <v-icon v-else style="margin:0 10px 0 18px" color="#edc588" size="30" icon="mdi-circle-multiple-outline"/>
       <v-toolbar-title style="font: bold 24px Georgia,serif">Monedes</v-toolbar-title>
-      <v-btn v-if="route.name!=='images'" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" style="margin-right:7px"/>Estadísticas</v-btn>
+      <WhatsNew v-if="route.name !== 'images'" />
+      <v-btn v-if="route.name!=='images'" aria-label="Estadísticas" :icon="!mdAndUp" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" /><span v-if="mdAndUp" class="ml-2">Estadísticas</span></v-btn>
     </v-app-bar>
     <v-app-bar v-else color="primary">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
