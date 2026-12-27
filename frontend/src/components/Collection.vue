@@ -511,7 +511,7 @@ function choose(key, name, range) {
   gap: 8px;
 }
 h1 {
-  font: 700 22px/1.2 system-ui, sans-serif; letter-spacing: -.03em;
+  font: 700 22px/1.2 system-ui, sans-serif;
   letter-spacing: -0.03em;
 }
 .heading p,
