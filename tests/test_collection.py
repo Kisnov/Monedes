@@ -23,6 +23,18 @@ class CollectionTest(unittest.TestCase):
                                          ('wish', 'B', 2001, NULL, NULL, NULL, NULL);
             """)
 
+    def test_catalog_column_positions_with_optional_fields_missing(self):
+        with closing(sqlite3.connect(Path(app.DATA_PATH) / "demo.db")) as db:
+            for column in ("id", "title", "subjectshort", "value", "unit", "mintmark", "catalognum1",
+                           "catalognum2", "image", "weight", "diameter", "material", "sort_id",
+                           "payplace", "storage", "paydate", "reverseimg"):
+                db.execute(f"ALTER TABLE coins ADD COLUMN {column}")
+            db.executescript("UPDATE coins SET payplace='A', storage='Box', paydate='2020-05-01', reverseimg=7")
+        route = next(r for r in app.app.routes if getattr(r, "path", "") == "/api/coins")
+        with patch.dict("os.environ", EDIT_DB="demo"):
+            row = route.endpoint("demo.db")[0]
+        self.assertEqual(row[19:], ["A", None, "Box", None, None, "2020-05-01", None, None, None, 7])
+
     def test_collection_list_excludes_backups(self):
         self.assertEqual(app.filelist(), ["demo.db"])
 

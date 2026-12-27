@@ -148,7 +148,7 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 const indexed = computed(() =>
-  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 27)].join(' ')))
+  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 19)].join(' ')))
 )
 const counts = computed(() => {
   const map = new Map()
@@ -373,8 +373,8 @@ function choose(name) {
         <tr
           v-for="c in results.slice(0, limit)"
           :key="c[0] + '-' + c[12]"
-          tabindex="0"
-          @keydown.enter="selected = c[0]"
+          :tabindex="visible.some(col => col.key === 'title') ? undefined : 0"
+          @keydown.enter.self="selected = c[0]"
           @click="selected = c[0]"
           v-intersect="(visible) => visible && preview(c)"
         >
@@ -382,6 +382,7 @@ function choose(name) {
             <span v-if="k === 'photo'" class="image">
               <img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]">—</span>
             </span>
+            <button v-else-if="k === 'title'" @click.stop="selected = c[0]">{{ value(c, k) || 'Ver ficha' }}</button>
             <template v-else>{{ label(k, value(c, k)) || '—' }}</template>
           </td>
         </tr>
