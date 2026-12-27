@@ -67,10 +67,10 @@ async function openFilter(k) {
   picker.value.showModal()
   picker.value.querySelector(".choices").scrollTop = 0
 }
-function toggle(v, include) {
+function toggle(v) {
   const selection = filters[facet.value]
-  if (selection.get(v) === include) selection.delete(v)
-  else selection.set(v, include)
+  if (selection.get(v) === false) selection.delete(v)
+  else selection.set(v, !selection.has(v))
 }
 const choices = computed(() => options.value[facet.value].filter(([v]) =>
   normalize(label(facet.value, v)).includes(normalize(searchChoice.value.trim()))
@@ -279,16 +279,15 @@ function choose(name) {
           <button @click="filters[facet].clear()">Desmarcar todo</button>
         </header>
         <input v-if="options[facet].length > 10" v-model="searchChoice" type="search" autofocus placeholder="Buscar opciones" aria-label="Buscar opciones" />
-        <p>Marca varios valores o pulsa ⊘ para ocultarlos.</p>
+        <p>Un toque incluye ✓, dos excluyen − y tres quitan el filtro.</p>
         <div class="choices" :key="facet + searchChoice">
           <div v-for="[v, n] in choices" :key="v" class="choice">
-            <label :class="{ hiddenChoice: filters[facet].get(v) === false }">
-              <input type="checkbox" :checked="filters[facet].get(v) === true" @change="toggle(v, true)" />
-              <span>{{ label(facet, v) }} <small>({{ n }})</small></span>
-            </label>
-            <button :aria-label="'Ocultar ' + label(facet, v)"
-              :title="filters[facet].get(v) === false ? 'Dejar de ocultar' : 'Ocultar'"
-              :aria-pressed="filters[facet].get(v) === false" @click="toggle(v, false)">⊘</button>
+            <button :class="{ included: filters[facet].get(v), excluded: filters[facet].get(v) === false }"
+              :aria-label="label(facet, v) + (filters[facet].get(v) ? ', incluido' : filters[facet].has(v) ? ', excluido' : ', sin filtro')"
+              @click="toggle(v)">
+              <span class="mark" aria-hidden="true">{{ filters[facet].get(v) ? '✓' : filters[facet].has(v) ? '−' : '' }}</span>
+              <span>{{ label(facet, v) }}</span><small>{{ n }}</small>
+            </button>
           </div>
           <p v-if="!choices.length">Sin opciones. Prueba otra búsqueda o quita otros filtros.</p>
         </div>
@@ -570,21 +569,39 @@ dialog button { min-height: 44px; border-radius: 6px; padding: 0 8px; font-size:
 dialog p { color: #536460; font-size: 14px; }
 .choices { overflow-y: auto; overscroll-behavior: contain; }
 .choice { border-top: 1px solid #dee5df; }
-.choice span { flex: 1; overflow-wrap: anywhere; }
-.choice label { display: flex; gap: 10px; align-items: center; flex: 1; min-height: 36px; cursor: pointer; }
-.choice input { width: 16px; height: 16px; accent-color: #185c4d; }
-.choice button { width: 36px; min-height: 36px; font-size: 21px; }
-.choice .hiddenChoice { text-decoration: line-through; color: #83341f; }
-@media (pointer: coarse) {
-  .choice label, .choice button { min-height: 44px; }
-  .choice button { width: 44px; }
+.choice button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 36px;
+  text-align: left;
+  background: transparent;
+  border: none;
+  overflow-wrap: anywhere;
 }
-.choice button[aria-pressed=false]:hover, dialog header button:hover { background: #edf5f1; }
+.choice .mark {
+  flex: 0 0 17px;
+  height: 17px;
+  line-height: 15px;
+  text-align: center;
+  font-weight: bold;
+  color: white;
+  border-radius: 3px;
+  border: 1px solid #72847d;
+}
+.choice small { margin-left: auto; }
+.choice .included .mark { background: #165cb0; border-color: #165cb0; }
+.choice .excluded .mark { background: #ae3027; border-color: #ae3027; }
+.choice .excluded { color: #96251d; }
+.choice button:hover, dialog header button:hover { background: #edf5f1; }
+@media (pointer: coarse) {
+  .choice button { min-height: 44px; }
+}
 .done { background: #185c4d; color: white; }
-.choice button:last-child[aria-pressed=true] { background: #913922; }
 .applied button.excluded:not(.v-btn) { background: #fff0e9; color: #83341f; border-color: #c78875; }
-.facet:focus-visible, dialog :focus-visible:not([type=checkbox]) { outline: 2px solid #185c4d; outline-offset: -3px; }
-dialog button[aria-pressed=true]:focus-visible, .done:focus-visible { outline-color: white; }
+.facet:focus-visible, dialog :focus-visible { outline: 2px solid #185c4d; outline-offset: -3px; }
+.done:focus-visible { outline-color: white; }
 .applied {
   display: flex;
   flex-wrap: wrap;
