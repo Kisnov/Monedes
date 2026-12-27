@@ -1,4 +1,7 @@
+import asyncio
 import base64
+import json
+import time
 import io
 import sqlite3
 import unittest
@@ -9,6 +12,7 @@ import numpy as np
 from fastapi import HTTPException
 from PIL import Image, ImageDraw
 
+import app
 import identify
 
 
@@ -49,6 +53,22 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(identify.identify(self.pair)["ids"], [])
         self.assertNotIn(2, identify.index)
 
+    def test_timeout_during_indexing_releases_lock(self):
+        with patch.object(identify, "monotonic", side_effect=[0, 0, 0, 1, 76]):
+            with self.assertRaises(HTTPException) as error:
+                identify.identify(self.pair)
+        self.assertEqual(error.exception.status_code, 504)
+        self.assertTrue(identify.ready()["ready"])
+        self.assertEqual(identify.identify(self.pair)["ids"], [7])
+
+    def test_disconnect_during_scan_does_not_return_partial_matches(self):
+        identify.prepare(self.db)
+        events = iter([False, False, False, True])
+        with self.assertRaises(HTTPException) as error:
+            identify.identify(self.pair, lambda: next(events))
+        self.assertEqual(error.exception.status_code, 499)
+        self.assertTrue(identify.ready()["ready"])
+
     def test_busy(self):
         with identify.lock, self.assertRaises(HTTPException) as error:
             identify.identify(self.pair)
@@ -60,3 +80,38 @@ class IdentifyTest(unittest.TestCase):
             identify.identify(self.pair)
         self.assertEqual(error.exception.status_code, 422)
         self.assertTrue(identify.ready()["ready"])
+
+
+class DisconnectTest(unittest.IsolatedAsyncioTestCase):
+    async def test_disconnect_reaches_worker_through_middleware(self):
+        started = asyncio.Event()
+        stopped = asyncio.Event()
+        loop = asyncio.get_running_loop()
+        body = json.dumps(dict(obverse_photo="front", reverse_photo="back")).encode()
+        scope = dict(type="http", method="POST", path="/api/identify", query_string=b"",
+                     headers=[(b"content-type", b"application/json"), (b"access_token", b"test")])
+
+        async def receive():
+            nonlocal body
+            if body:
+                data, body = body, None
+                return dict(type="http.request", body=data, more_body=False)
+            await started.wait()
+            return dict(type="http.disconnect")
+
+        async def send(message):
+            pass
+
+        def compare(pair, disconnected):
+            loop.call_soon_threadsafe(started.set)
+            deadline = time.monotonic() + 2
+            while not disconnected() and time.monotonic() < deadline:
+                time.sleep(0.01)
+            if disconnected():
+                loop.call_soon_threadsafe(stopped.set)
+            return {}
+
+        with patch.multiple(app, API_KEY="test", issuer="", audience="", owners=set()), \
+                patch.object(identify, "identify", side_effect=compare):
+            await asyncio.wait_for(app.app(scope, receive, send), timeout=4)
+        self.assertTrue(stopped.is_set())
