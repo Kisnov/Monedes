@@ -156,6 +156,10 @@ def coins(f, search=None, sort=None, reverse: bool = False, status_filter=None, 
     fields = "id, title, status, subjectshort, value, unit, year, mintmark, series, country"
     if os.getenv("EDIT_DB"):
         fields += ", catalognum1, catalognum2, image, mint, type, period, weight, diameter, material"
+        available = {row[1] for row in cur.execute("PRAGMA table_info(coins)")}
+        for column in ("payplace", "saleplace", "storage", "grade", "quantity", "paydate",
+                       "totalpayprice", "payprice", "obverseimg", "reverseimg"):
+            fields += ", " + (column if column in available else "NULL")
     sql = f"SELECT {fields} FROM coins"
     params = []
     sql_filters = []

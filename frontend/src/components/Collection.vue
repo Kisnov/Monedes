@@ -2,6 +2,7 @@
 import { useRoute } from 'vue-router'
 import { nextTick, computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, useService } from '../composables/useService'
+import ColumnPicker from './ColumnPicker.vue'
 import LibraryDialog from './LibraryDialog.vue'
 import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
@@ -28,16 +29,28 @@ const fields = {
   type: 'Tipo',
   period: 'Periodo',
   denomination: 'Denominación',
+  payplace: 'Lugar de compra',
+  saleplace: 'Lugar de venta',
+  storage: 'Almacenamiento',
+  grade: 'Conservación',
+  material: 'Material',
+  purchaseYear: 'Año de compra',
+  photos: 'Fotografías',
 }
 const columns = {
   title: 'Título',
-  country: 'País',
-  year: 'Año',
-  denomination: 'Denominación',
-  mint: 'Ceca',
-  series: 'Serie',
-  status: 'Estado',
+  ...fields,
+  mintmark: 'Marca de ceca',
+  catalog1: 'Catálogo 1',
+  catalog2: 'Catálogo 2',
+  weight: 'Peso (g)',
+  diameter: 'Diámetro (mm)',
+  quantity: 'Cantidad',
+  paydate: 'Fecha de compra',
+  paid: 'Total pagado',
 }
+const visible = ref([])
+const tableWidth = computed(() => visible.value.reduce((sum, c) => sum + c.width, 0))
 const indexes = {
   title: 1,
   country: 9,
@@ -47,6 +60,10 @@ const indexes = {
   mint: 13,
   type: 14,
   period: 15,
+  mintmark: 7, catalog1: 10, catalog2: 11,
+  weight: 16, diameter: 17, material: 18,
+  payplace: 19, saleplace: 20, storage: 21, grade: 22,
+  quantity: 23, paydate: 24, paid: 25,
 }
 const collator = new Intl.Collator('es', {
   numeric: true,
@@ -82,6 +99,10 @@ const choices = computed(() => options.value[facet.value].filter(([v]) =>
 const extraCount = computed(() => active.value.filter((k) => k !== 'country' && k !== 'status').length)
 const group = ref('country')
 function value(c, k) {
+  if (k === 'purchaseYear') return String(c[24] || '').match(/^([0-9]{4})-/)?.[1] || ''
+  if (k === 'photos' && c.length < 29) return ''
+  if (k === 'photos') return c[27] && c[28] ? 'Ambas caras' :
+    c[27] ? 'Falta el reverso' : c[28] ? 'Falta el anverso' : 'Sin fotos'
   if (k === 'denomination') return [c[4], c[5]].join(' ').trim()
   if (k === 'title' && !c[1]) return value(c, 'denomination')
   return String(c[indexes[k]] ?? '').trim()
@@ -127,7 +148,7 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 const indexed = computed(() =>
-  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13)].join(' ')))
+  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 27)].join(' ')))
 )
 const counts = computed(() => {
   const map = new Map()
@@ -259,7 +280,7 @@ function choose(name) {
       </button>
     </div>
     <div id="extra-filters" class="extra" :class="{ expanded }">
-      <button v-for="k in ['year', 'series', 'mint', 'type', 'period', 'denomination']" :key="k"
+      <button v-for="k in Object.keys(fields).slice(2)" :key="k"
         class="facet" :class="{ chosen: filters[k].size }" aria-haspopup="dialog" @click="openFilter(k)">
         {{ fields[k] }}{{ filters[k].size ? ' · ' + filters[k].size : '' }}
         <v-icon icon="mdi-chevron-down" size="18" />
@@ -301,6 +322,7 @@ function choose(name) {
     <div class="bar">
       <strong aria-live="polite">{{ results.length }} resultados</strong>
       <v-spacer />
+      <ColumnPicker v-if="!grid && settings.file" :key="settings.file" :file="settings.file" :columns="columns" @change="visible = $event" />
       <select v-model="order" aria-label="Ordenar">
         <option value="recent">Recientes</option>
         <option value="first">Original</option>
@@ -319,18 +341,20 @@ function choose(name) {
     <p v-if="!loading && !results.length" class="py-8">
       No hay monedas que coincidan. Prueba con otro término o limpia los filtros.
     </p>
-    <table v-if="!grid && !$vuetify.display.smAndDown && results.length" aria-label="Comparar monedas">
+    <div v-if="!grid && results.length" class="table-wrap">
+      <table aria-label="Comparar monedas" :style="{ width: tableWidth + 'px' }">
+      <colgroup><col v-for="c in visible" :key="c.key" :style="{ width: c.width + 'px' }" /></colgroup>
       <thead>
         <tr>
-          <th scope="col">Foto</th>
           <th
-            v-for="(title, k) in columns"
+            v-for="{ key: k } in visible"
             :key="k"
             scope="col"
             :aria-sort="sortKey === k ? (order.startsWith('-') ? 'descending' : 'ascending') : undefined"
           >
-            <button @click="sortBy(k)">
-              {{ title }}
+            <template v-if="k === 'photo'">Foto</template>
+            <button v-else @click="sortBy(k)">
+              {{ columns[k] }}
               <v-icon
                 :icon="
                   sortKey !== k
@@ -349,24 +373,22 @@ function choose(name) {
         <tr
           v-for="c in results.slice(0, limit)"
           :key="c[0] + '-' + c[12]"
+          tabindex="0"
+          @keydown.enter="selected = c[0]"
           @click="selected = c[0]"
           v-intersect="(visible) => visible && preview(c)"
         >
-          <td>
-            <span class="image"
-              ><img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]">—</span></span
-            >
-          </td>
-          <td v-for="(_, k) in columns" :key="k">
-            <button v-if="k === 'title'" @click.stop="selected = c[0]">
-              {{ value(c, k) || 'Ver ficha' }}
-            </button>
+          <td v-for="{ key: k } in visible" :key="k">
+            <span v-if="k === 'photo'" class="image">
+              <img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]">—</span>
+            </span>
             <template v-else>{{ label(k, value(c, k)) || '—' }}</template>
           </td>
         </tr>
       </tbody>
     </table>
-    <div v-else :class="grid ? 'gallery' : 'rows'">
+    </div>
+    <div v-else class="gallery">
       <button
         v-for="c in results.slice(0, limit)"
         :key="c[0] + '-' + c[12]"
@@ -383,7 +405,6 @@ function choose(name) {
           ><strong>{{ c[1] || [c[4], c[5]].join(' ') }}</strong
           ><span>{{ [c[9], label('year', c[6])].filter(Boolean).join(' · ') }}</span></span
         >
-        <small v-if="!grid">{{ settings.statuses[c[2]] }}</small>
       </button>
     </div>
     <div
@@ -534,7 +555,7 @@ small {
 }
 .extra {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
   gap: 12px;
   margin-top: 10px;
 }
@@ -649,6 +670,7 @@ dialog p { color: #536460; font-size: 14px; }
 .chart:focus-visible {
   background: #f1f5f2;
 }
+.table-wrap { overflow-x: auto; }
 table {
   table-layout: fixed;
   width: 100%;
@@ -666,18 +688,6 @@ td {
 th {
   background: #e6ece9;
   color: #18443a;
-}
-th:first-child {
-  width: 9%;
-}
-th:nth-child(2) {
-  width: 21%;
-}
-th:nth-child(4) {
-  width: 8%;
-}
-th:nth-child(5) {
-  width: 16%;
 }
 table button {
   appearance: none;
@@ -781,17 +791,6 @@ select {
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.rows .piece {
-  padding: 10px 0;
-  border-bottom: 1px solid #dcded8;
-}
-.rows .image {
-  width: clamp(90px, 18vw, 156px);
-  flex: none;
-}
-.rows small {
-  margin-left: auto;
-}
 .chart {
   width: 100%;
   gap: 12px;
@@ -882,11 +881,8 @@ select {
     gap: 0;
   }
   .bar select {
-    max-width: 110px;
+    max-width: 92px;
     padding: 0 2px;
-  }
-  .rows small {
-    display: none;
   }
 }
 </style>
