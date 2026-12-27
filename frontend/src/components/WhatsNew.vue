@@ -9,16 +9,12 @@ const storageKey = 'monedes.seenNews'
 onMounted(() => {
   try {
     if (localStorage.getItem(storageKey) === edition) return
+    localStorage.setItem(storageKey, edition)
   } catch {
-    // The toolbar still works when browser storage is disabled.
+    // When storage is unavailable, leave the notes in the toolbar.
     return
   }
   dialog.value.showModal()
-  try {
-    localStorage.setItem(storageKey, edition)
-  } catch {
-    // Private browsing may prevent saving the edition.
-  }
 })
 </script>
 
@@ -70,7 +66,7 @@ article { padding: 0 clamp(18px, 5vw, 28px) 22px; }
 header, .legend, span { display: flex; align-items: center; }
 header { justify-content: space-between; padding: 16px 0 12px; }
 h2 { font: 26px/1.12 Georgia, serif; }
-button { min-height: 44px; min-width: 44px; color: inherit; border: 0; background: transparent; border-radius: 6px; }
+dialog button { min-height: 44px; min-width: 44px; color: inherit; border: 0; background: transparent; border-radius: 6px; }
 section { border-top: 1px solid #d5dfd9; padding: 14px 0; }
 h3 { font-size: 16px; }
 p { margin-top: 4px; font-size: 15px; line-height: 1.45; color: #425750; }
@@ -78,8 +74,8 @@ p { margin-top: 4px; font-size: 15px; line-height: 1.45; color: #425750; }
 span { gap: 6px; }
 b { width: 18px; line-height: 18px; text-align: center; color: white; background: #165cb0; border-radius: 3px; }
 span + span b { background: #ae3027; }
-.done { width: 100%; margin-top: 6px; background: #185c4d; color: white; font-weight: 600; }
-button:hover { background: #e6f0eb; }
-.done:hover { background: #143e37; }
-button:focus-visible { outline: 2px solid #165cb0; outline-offset: 2px; }
+dialog .done { width: 100%; margin-top: 6px; background: #185c4d; color: white; font-weight: 600; }
+dialog button:hover { background: #e6f0eb; }
+dialog .done:hover { background: #143e37; }
+dialog button:focus-visible { outline: 2px solid #165cb0; outline-offset: 2px; }
 </style>
