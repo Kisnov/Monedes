@@ -8,6 +8,8 @@ from fastapi import Request
 import editor
 import numista
 import identify
+import library
+import merge_db
 import os
 import sqlite3
 from io import BytesIO
@@ -69,7 +71,11 @@ def get_api_key(request: Request, header_key: str = Security(api_key_header)):
 async def private_api(request: Request, call_next):
     if request.method in {"POST", "PATCH"} and request.headers.get("content-type", "").split(";")[0] != "application/json":
         return Response(status_code=415)
-    response = await call_next(request)
+    token = library.current_file.set(request.query_params.get("collection", "collection.db"))
+    try:
+        response = await call_next(request)
+    finally:
+        library.current_file.reset(token)
     if request.url.path.startswith("/api/") or request.url.path in ("/", "/index.html", "/sw.js"):
         response.headers["Cache-Control"] = "private, no-store"
     response.headers["X-Content-Type-Options"] = "nosniff"
@@ -77,6 +83,8 @@ async def private_api(request: Request, call_next):
     return response
 
 
+app.include_router(library.router, dependencies=[Depends(get_api_key)])
+app.include_router(merge_db.router, dependencies=[Depends(get_api_key)])
 app.include_router(editor.router, dependencies=[Depends(get_api_key)])
 app.include_router(numista.router, dependencies=[Depends(get_api_key)])
 
@@ -111,7 +119,9 @@ def sqlite_connect(file):
     db = (root / file).resolve()
     if not db.is_relative_to(root) or file not in filelist():
         raise HTTPException(404, "Collection unavailable")
-    return sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+    con = sqlite3.connect(db.as_uri() + "?mode=ro", uri=True)
+    con.execute("PRAGMA trusted_schema=OFF")
+    return con
 
 
 @app.get("/api/version")
@@ -123,6 +133,8 @@ def version():
 @app.get("/api/filelist", dependencies=[Depends(get_api_key)])
 def filelist():
     root = Path(DATA_PATH).resolve()
+    if library.enabled():
+        return sorted(p.name for p in root.glob("*.db") if library.valid_name(p.name) and not p.is_symlink() and p.is_file())
     db_files = []
     for file_path in sorted(root.rglob('*.db'),
                             key=lambda x: str(x.relative_to(root)).casefold()):
@@ -485,8 +497,7 @@ def settings(f):
         field_title = field_data[1]
         collection_settings['fields'][field_name] = field_title
 
-    target = os.getenv('EDIT_DB')
-    collection_settings['editable'] = bool(target and Path(target).resolve() == (Path(DATA_PATH) / f).resolve())
+    collection_settings['editable'] = library.enabled() and library.valid_name(f) and not (Path(DATA_PATH) / f).is_symlink()
     return collection_settings
 
 

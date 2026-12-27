@@ -16,6 +16,9 @@ api.interceptors.request.use((config) => {
     return config;
   }
 
+  if (connected_file && /^\/api\/(editor|identify|merge)(\/|$)/.test(config.url)) {
+    config.params = { ...config.params, collection: connected_file }
+  }
   const serverUrl = localStorage.getItem('serverUrl');
   const apiKey = localStorage.getItem('apiKey');
 

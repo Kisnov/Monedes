@@ -12,10 +12,12 @@ from PIL import Image, ImageOps
 from pydantic import BaseModel, ConfigDict
 
 import editor
+import library
 
 cv2.setNumThreads(1)
 lock = Lock()
 index = {}
+indexed_file = None
 orb = cv2.ORB_create(nfeatures=180, edgeThreshold=12, fastThreshold=10)
 matcher = cv2.BFMatcher(cv2.NORM_HAMMING)
 
@@ -69,6 +71,11 @@ def similarity(query, candidate):
 
 
 def prepare(db, check=None):
+    global indexed_file
+    # Keep one index under the comparison lock, within the NAS memory budget.
+    if indexed_file != library.current_file.get():
+        index.clear()
+        indexed_file = library.current_file.get()
     rows = db.execute("SELECT id, obverseimg, reverseimg FROM coins "
                       "WHERE obverseimg IS NOT NULL AND reverseimg IS NOT NULL").fetchall()
     # OpenNumismat photos are immutable in the editor. Replacements get new IDs.

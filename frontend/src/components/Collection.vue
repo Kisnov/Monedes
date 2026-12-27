@@ -2,11 +2,12 @@
 import { useRoute } from 'vue-router'
 import { nextTick, computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, useService } from '../composables/useService'
+import LibraryDialog from './LibraryDialog.vue'
 import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
 import SummaryView from './SummaryView.vue'
 const route = useRoute()
-const props = defineProps(['settings'])
+const props = defineProps(['settings', 'files'])
 const service = useService()
 const coins = ref([]),
   images = ref({}),
@@ -160,7 +161,7 @@ watch(grid, (v) => (localStorage.catalogMode = v ? 'grid' : 'list'))
 async function reload() {
   try {
     const { data } = await api.get('/api/coins', {
-      params: { f: 'collection.db' },
+      params: { f: props.settings.file },
     })
     if (!Array.isArray(data)) throw Error()
     coins.value = data
@@ -221,7 +222,7 @@ function choose(name) {
   <div class="catalog">
     <div class="heading">
       <div>
-        <h1>Mi colección</h1>
+        <LibraryDialog :files="files" :current="settings.file" @merged="reload" />
         <p>{{ coins.length.toLocaleString('es-ES') }} fichas · {{ countries }} países</p>
       </div>
       <v-btn color="primary" prepend-icon="mdi-plus" height="46" variant="flat" @click="edit(null)"
