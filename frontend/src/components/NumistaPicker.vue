@@ -219,8 +219,8 @@ function apply() {
 <style scoped>
 .picker {
   grid-column: 1/-1;
-  background: #edf5f1;
-  color: #183d35;
+  background: var(--hover);
+  color: var(--ink);
   padding: 0 12px;
   border-radius: 10px;
   overflow-wrap: anywhere;
@@ -251,8 +251,8 @@ label {
 }
 input:not([type='checkbox']),
 select {
-  background: white;
-  border: 1px solid #718a81;
+  background: var(--surface);
+  border: 1px solid var(--control);
   padding: 8px;
   min-height: 44px;
   min-width: 0;
@@ -264,12 +264,12 @@ input[type='checkbox'] {
   flex: none;
   width: 20px;
   height: 20px;
-  accent-color: #185c4d;
+  accent-color: var(--accent);
 }
 a,
 button:not(.v-btn) {
   display: block;
-  color: #17594b;
+  color: var(--accent);
   text-align: left;
   background: none;
   border: 0;
@@ -279,7 +279,7 @@ a {
   padding-top: 10px;
 }
 button.hit {
-  border-top: 1px solid #b5c9c1;
+  border-top: 1px solid var(--line);
   padding: 10px 0;
   width: 100%;
   text-decoration: none;

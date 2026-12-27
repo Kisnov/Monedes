@@ -252,10 +252,13 @@ function choose(key, name, range) {
         >Añadir moneda</v-btn
       >
     </div>
+    <div class="workspace">
+      <aside aria-label="Filtros del catálogo">
+        <h2><v-icon icon="mdi-tune-variant" size="19" /> Filtros</h2>
     <div class="tools">
       <v-text-field
         :model-value="query"
-        placeholder="País, año, valor o referencia"
+        placeholder="Buscar monedas" title="País, año, valor o referencia"
         aria-label="Buscar monedas"
         variant="outlined"
         density="comfortable"
@@ -288,6 +291,8 @@ function choose(key, name, range) {
         <v-icon icon="mdi-chevron-down" size="18" />
       </button>
     </div>
+      </aside>
+      <div class="results">
     <div v-if="active.length || query || missing" class="applied" role="group" aria-label="Filtros activos">
       <template v-for="k in active" :key="k">
         <button v-for="[v, include] in filters[k]" :key="v" :class="{ excluded: !include }"
@@ -420,6 +425,8 @@ function choose(key, name, range) {
       "
       style="height: 3px"
     />
+      </div>
+    </div>
     <v-dialog
       :model-value="!!selected && route.name !== 'images'"
       @update:model-value="
@@ -472,12 +479,12 @@ function choose(key, name, range) {
   font: inherit;
 }
 .piece:focus-visible {
-  outline: 3px solid #185c4d;
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 .tools :deep(input::placeholder) {
   opacity: 1;
-  color: #586965;
+  color: var(--muted);
 }
 .tools :deep(.v-field__prepend-inner) {
   margin-right: 8px;
@@ -486,10 +493,10 @@ function choose(key, name, range) {
   margin-right: 7px;
 }
 .catalog {
-  max-width: 1440px;
+  max-width: 1760px;
   margin: auto;
-  padding: 24px 4vw 64px;
-  color: #192f2d;
+  padding: 24px 3vw 64px;
+  color: var(--ink);
 }
 .heading,
 .bar,
@@ -504,13 +511,13 @@ function choose(key, name, range) {
   gap: 8px;
 }
 h1 {
-  font: normal clamp(27px, 4vw, 46px) / 1.16 Georgia, serif;
+  font: 700 22px/1.2 system-ui, sans-serif;
   letter-spacing: -0.03em;
 }
 .heading p,
 .caption span,
 small {
-  color: #536460;
+  color: var(--muted);
   font-size: 14px;
 }
 .heading p {
@@ -534,9 +541,11 @@ small {
   min-width: 0;
   min-height: 46px;
   padding: 0 10px;
-  background: white;
-  border: 1px solid #879990;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control);
   border-radius: 6px;
+  cursor: pointer;
   font-size: 15px;
 }
 .facet, dialog header, .choice {
@@ -545,15 +554,15 @@ small {
   justify-content: space-between;
   gap: 4px;
 }
-.facet.chosen { background: #e6f0eb; border-color: #185c4d; }
+.facet.chosen { background: var(--tint); border-color: var(--accent); }
 dialog {
   margin: auto;
   width: min(460px, 96vw);
   border: 0;
   border-radius: 12px;
-  color: #193e36;
+  color: var(--ink);
 }
-dialog::backdrop { background: #11262385; }
+dialog::backdrop { background: #02061799; }
 dialog section {
   display: flex;
   flex-direction: column;
@@ -561,10 +570,10 @@ dialog section {
   max-height: 85dvh;
   padding: 14px;
 }
-dialog button { min-height: 44px; border-radius: 6px; padding: 0 8px; font-size: 14px; }
-dialog p { color: #536460; font-size: 14px; }
+dialog button { cursor: pointer; color: inherit; border: 0; background: transparent; min-height: 44px; border-radius: 6px; padding: 0 8px; font-size: 14px; }
+dialog p { color: var(--muted); font-size: 14px; }
 .choices { overflow-y: auto; overscroll-behavior: contain; }
-.choice { border-top: 1px solid #dee5df; }
+.choice { border-top: 1px solid var(--line); }
 .choice button {
   display: flex;
   align-items: center;
@@ -584,20 +593,20 @@ dialog p { color: #536460; font-size: 14px; }
   font-weight: bold;
   color: white;
   border-radius: 3px;
-  border: 1px solid #72847d;
+  border: 1px solid var(--control);
 }
 .choice small { margin-left: auto; }
 .choice .included .mark { background: #165cb0; border-color: #165cb0; }
 .choice .excluded .mark { background: #ae3027; border-color: #ae3027; }
-.choice .excluded { color: #96251d; }
-.choice button:hover, dialog header button:hover { background: #edf5f1; }
+.choice .excluded { color: var(--danger); }
+.choice button:hover, dialog header button:hover { background: var(--hover); }
 @media (pointer: coarse) {
   .choice button { min-height: 44px; }
 }
-.done { background: #185c4d; color: white; }
-.applied button.excluded:not(.v-btn) { background: #fff0e9; color: #83341f; border-color: #c78875; }
-.facet:focus-visible, dialog :focus-visible { outline: 2px solid #185c4d; outline-offset: -3px; }
-.done:focus-visible { outline-color: white; }
+.done { background: var(--accent); color: var(--on-accent); }
+.applied button.excluded:not(.v-btn) { background: var(--danger-bg); color: var(--danger); border-color: var(--danger); }
+.facet:focus-visible, dialog :focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+.done:focus-visible { outline-color: var(--on-accent); }
 .applied {
   display: flex;
   flex-wrap: wrap;
@@ -612,16 +621,16 @@ dialog p { color: #536460; font-size: 14px; }
   max-width: 100%;
   min-height: 40px;
   padding: 6px 12px;
-  border: 1px solid #afc8bc;
+  border: 1px solid var(--control);
   border-radius: 6px;
-  background: #e6f0eb;
-  color: #164d41;
+  background: var(--tint);
+  color: var(--accent);
   font-size: 14px;
   cursor: pointer;
   overflow-wrap: anywhere;
 }
 .applied button:hover {
-  background: #d3e6dc;
+  background: var(--hover);
 }
 .table-wrap { overflow-x: auto; }
 table {
@@ -636,11 +645,11 @@ td {
   padding: 6px;
   text-align: left;
   overflow-wrap: anywhere;
-  border-bottom: 1px solid #dcded8;
+  border-bottom: 1px solid var(--line);
 }
 th {
-  background: #e6ece9;
-  color: #18443a;
+  background: var(--subtle);
+  color: var(--ink);
 }
 table button {
   appearance: none;
@@ -651,14 +660,14 @@ table button {
   min-height: 36px;
   text-align: left;
   font-weight: 600;
-  color: #164d41;
+  color: var(--accent);
 }
 tbody tr {
   cursor: pointer;
 }
 tbody tr:hover,
 tbody tr:focus-within {
-  background: #edf3ef;
+  background: var(--hover);
 }
 table .image {
   width: 100%;
@@ -675,15 +684,15 @@ table .image {
 }
 .missing input {
   appearance: auto;
-  accent-color: #185c4d;
+  accent-color: var(--accent);
   width: 18px;
   height: 18px;
 }
 select {
   appearance: auto;
-  background: white;
-  border: 1px solid #939d98;
-  color: #233f39;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--control);
   padding: 0 10px;
   min-width: 0;
   border-radius: 6px;
@@ -703,8 +712,8 @@ select {
 }
 .gallery {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(225px, 1fr));
-  gap: 26px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(208px, 1fr));
+  gap: 16px;
 }
 .piece {
   width: 100%;
@@ -713,16 +722,21 @@ select {
   min-width: 0;
 }
 .gallery .piece {
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  gap: 0;
   flex-direction: column;
   align-items: stretch;
 }
 .image {
-  background: #ebe9e2;
-  border-radius: 10px;
+  background: var(--subtle);
   justify-content: center;
   aspect-ratio: 1.85;
   overflow: hidden;
-  color: #63675e;
+  color: var(--muted);
   font-size: 14px;
 }
 .image img {
@@ -732,6 +746,7 @@ select {
   transition: transform 0.2s ease-out;
 }
 .caption {
+  padding: 12px;
   display: grid;
   gap: 3px;
   overflow-wrap: anywhere;
@@ -779,9 +794,9 @@ select {
     display: grid;
   }
   .more {
-    border: 1px solid #9faea6;
+    border: 1px solid var(--control);
     border-radius: 6px;
-    background: #edf5f1;
+    background: var(--hover);
     cursor: pointer;
     display: flex;
     align-items: center;
@@ -789,7 +804,7 @@ select {
     gap: 6px;
     font-size: 14px;
     font-weight: 600;
-    color: #185c4d;
+    color: var(--accent);
   }
   .tools :deep(.v-input) {
     grid-column: 1/-1;
@@ -798,8 +813,8 @@ select {
     margin-top: 0;
   }
   .gallery {
-    grid-template-columns: 1fr 1fr;
-    gap: 20px 12px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
   }
   .caption {
     font-size: 14px;
@@ -814,5 +829,37 @@ select {
     max-width: 92px;
     padding: 0 2px;
   }
+}
+aside h2 { display: none; }
+.gallery .piece:hover { border-color: var(--accent); }
+.table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
+.tools :deep(.v-field) { background: var(--surface); border-radius: 8px; }
+@media (min-width: 960px) {
+  .workspace { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 24px; align-items: start; }
+  aside {
+    position: sticky;
+    top: 76px;
+    max-height: calc(100dvh - 90px);
+    overflow: auto;
+    padding: 14px;
+    border-radius: 12px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+  }
+  aside h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; margin-bottom: 12px; }
+  .tools, .extra { grid-template-columns: 1fr; gap: 2px; margin: 0; }
+  .tools :deep(.v-input) { margin-bottom: 8px; }
+  .tools :deep(input) { font-size: 14px; }
+  .facet { min-height: 44px; font-size: 14px; border-color: transparent; padding: 0 8px; }
+  .facet:hover { background: var(--hover); }
+  .missing { border-bottom: 1px solid var(--line); padding: 0 8px; }
+  .bar { margin-top: 0; }
+}
+@media (max-width: 480px) {
+  .caption { padding: 10px; }
+  .heading { flex-wrap: wrap; margin-bottom: 14px; }
+  .heading > div { min-width: 0; flex: 1 1 130px; }
+  .heading .v-btn { padding: 0 9px; }
+  .heading p { font-size: 13px; margin-top: 0; }
 }
 </style>

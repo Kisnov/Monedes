@@ -308,7 +308,7 @@ textarea,
   display: block;
   color: inherit;
   background: rgb(var(--v-theme-surface));
-  border: 1px solid #87968f;
+  border: 1px solid var(--control);
   border-radius: 8px;
   padding: 10px;
   width: 100%;
@@ -323,10 +323,10 @@ textarea,
   cursor: pointer;
   border-style: dashed;
 }
-.guide { font-size: 14px; color: #435851; }
+.guide { font-size: 14px; color: var(--muted); }
 .match {
-  background: #fff3d4;
-  color: #513c14;
+  background: var(--notice-bg);
+  color: var(--notice);
   padding: 12px;
   border-radius: 8px;
   font-size: 14px;
@@ -339,7 +339,7 @@ textarea,
   align-items: center;
   cursor: pointer;
   text-decoration: underline;
-  color: #17594b;
+  color: var(--accent);
 }
 .album input,
 .photo input {

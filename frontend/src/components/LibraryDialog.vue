@@ -146,24 +146,26 @@ function merge() {
   </dialog>
 </template>
 <style scoped>
-h1 { font: normal clamp(24px, 4vw, 46px)/1.16 Georgia, serif; }
-h1 button, .access { text-align: left; color: #143e37; overflow-wrap: anywhere; }
-.access { min-height: 38px; font-size: 14px; text-decoration: underline; }
-dialog { margin: auto; width: min(94vw, 580px); max-height: 90dvh; border: 0; border-radius: 12px; color: #183c33; padding: 18px; }
-dialog::backdrop { background: #11262385; }
+h1 { font: 700 clamp(21px, 3vw, 30px)/1.2 system-ui, sans-serif; letter-spacing: -.03em; }
+h1 button, .access, dialog button { background: transparent; padding: 0; border: 0; cursor: pointer; }
+h1 button, .access { text-align: left; color: var(--ink); overflow-wrap: anywhere; }
+.access { min-height: 44px; font-size: 14px; color: var(--accent); font-weight: 600; }
+@media (max-width: 370px) { h1 { font-size: 18px; } .access { font-size: 12px; } }
+dialog { margin: auto; width: min(94vw, 580px); max-height: 90dvh; border: 0; border-radius: 12px; color: var(--ink); padding: 18px; }
+dialog::backdrop { background: #02061799; }
 fieldset { min-width: 0; padding: 0; border: none; }
 header, .row { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-wrap: wrap; }
-.row, .rows label { border-bottom: 1px solid #d9e3dd; padding: 6px 0; }
-dialog button { min-height: 44px; padding: 6px 10px; font-size: 14px; font-weight: 600; color: #185c4d; border-radius: 6px; }
-dialog button:hover { background: #edf5f1; }
-dialog .primary, dialog .primary:hover { background: #185c4d; color: white; }
+.row, .rows label { border-bottom: 1px solid var(--line); padding: 6px 0; }
+dialog button { min-height: 44px; padding: 6px 10px; font-size: 14px; font-weight: 600; color: var(--accent); border-radius: 6px; }
+dialog button:hover { background: var(--hover); }
+dialog .primary, dialog .primary:hover { background: var(--accent); color: var(--on-accent); }
 dialog button:disabled { opacity: .5; }
 dialog p, dialog label { margin: 8px 0; font-size: 15px; }
 dialog, .row { overflow-wrap: anywhere; }
 h3 { margin-top: 20px; }
-dialog input:not([type=checkbox]) { width: 100%; min-height: 44px; padding: 10px; border: 1px solid #899e92; border-radius: 6px; margin: 6px 0; }
-input[type=checkbox] { accent-color: #185c4d; min-width: 18px; height: 18px; vertical-align: middle; }
+dialog input:not([type=checkbox]) { width: 100%; min-height: 44px; padding: 10px; border: 1px solid var(--control); border-radius: 6px; margin: 6px 0; }
+input[type=checkbox] { accent-color: var(--accent); min-width: 18px; height: 18px; vertical-align: middle; }
 .rows { max-height: 34dvh; overflow-y: auto; overscroll-behavior: contain; margin-bottom: 12px; }
 .rows label { display: flex; align-items: center; min-height: 44px; gap: 10px; cursor: pointer; }
-small { display: block; color: #883d26; }
+small { display: block; color: var(--danger); }
 </style>
