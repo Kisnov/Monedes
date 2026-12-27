@@ -60,6 +60,9 @@ function accepts(k, v) {
 const facet = ref('country')
 const searchChoice = ref('')
 const picker = ref(null)
+watch(() => route.name, name => {
+  if (name === 'images') picker.value?.close()
+})
 async function openFilter(k) {
   facet.value = k
   searchChoice.value = ''
