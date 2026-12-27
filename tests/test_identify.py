@@ -53,6 +53,24 @@ class IdentifyTest(unittest.TestCase):
         self.assertEqual(identify.identify(self.pair)["ids"], [])
         self.assertNotIn(2, identify.index)
 
+    def test_repeated_or_localized_points_are_not_a_coin_match(self):
+        rng = np.random.default_rng(42)
+        codes = rng.integers(0, 256, (32, 32), dtype=np.uint8)
+        points = rng.uniform(40, 240, (32, 2)).astype(np.float32)
+        self.assertEqual(identify.similarity((points, codes), (points, codes)), 32)
+        local = points / 10 + 140
+        self.assertEqual(identify.similarity((local, codes), (local, codes)), 0)
+        repeated = np.repeat(codes[:9], 3, axis=0)
+        nearby = np.repeat(points[:9], 3, axis=0) + rng.uniform(-1, 1, (27, 2))
+        self.assertEqual(identify.similarity((nearby, repeated), (points, codes)), 0)
+
+    def test_reference_suggests_only_denomination(self):
+        with patch.object(identify.Path, "is_file", return_value=True), patch.object(
+                identify.Path, "read_bytes", return_value=face(2)):
+            result = identify.denomination_hint({"ids": []}, identify.features(face(3)),
+                                                 identify.features(face(2, 20)))
+            self.assertEqual(result, {"ids": [], "denomination": "1 Euro"})
+
     def test_timeout_during_indexing_releases_lock(self):
         with patch.object(identify, "monotonic", side_effect=[0, 0, 0, 1, 76]):
             with self.assertRaises(HTTPException) as error:

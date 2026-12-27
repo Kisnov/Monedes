@@ -1,5 +1,6 @@
 """Compare both faces locally. No photos or descriptors leave this server."""
 from io import BytesIO
+from pathlib import Path
 from threading import Lock, Thread
 from time import monotonic
 import logging
@@ -42,13 +43,29 @@ def similarity(query, candidate):
     if candidate is None:
         return 0
     pairs = matcher.knnMatch(query[1], candidate[1], k=2)
-    good = [a for a, b in pairs if a.distance < 0.79 * b.distance]
-    if len(good) < 6:
+    # Repeated features (stars, lettering, rims) can all vote for one point.
+    # A match must cover distinct landmarks across both images.
+    unique = {}
+    for a, b in pairs:
+        if a.distance < 0.79 * b.distance and a.distance <= 60:
+            if a.trainIdx not in unique or unique[a.trainIdx].distance > a.distance:
+                unique[a.trainIdx] = a
+    good = list(unique.values())
+    if len(good) < 10:
         return 0
     src = query[0][[m.queryIdx for m in good]]
     dst = candidate[0][[m.trainIdx for m in good]]
-    _, mask = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=5)
-    return int(mask.sum()) if mask is not None and mask.sum() >= 6 else 0
+    transform, mask = cv2.estimateAffinePartial2D(src, dst, ransacReprojThreshold=4)
+    if transform is None or not 0.55 <= np.linalg.norm(transform[:, 0]) <= 1.8:
+        return 0
+    keep = mask.ravel().astype(bool)
+    count = int(keep.sum())
+    if count < max(10, len(good) * 0.5):
+        return 0
+    for points in (src[keep], dst[keep]):
+        if cv2.contourArea(cv2.convexHull(points)) < 0.04 * 288**2:
+            return 0
+    return count
 
 
 def prepare(db, check=None):
@@ -110,6 +127,20 @@ def lookup(db, first, second, check):
             "ids": [coin_id for _, coin_id in ranked[:5]]}
 
 
+def denomination_hint(result, first, second):
+    # Optional ECB common-side reference stored locally, never fetched at runtime.
+    reference = Path("data/references/1-euro.jpg")
+    if not reference.is_file():
+        return result
+    try:
+        common = features(reference.read_bytes())
+    except (OSError, ValueError, Image.DecompressionBombError, cv2.error):
+        return result
+    if max(similarity(first, common), similarity(second, common)) >= 15:
+        result["denomination"] = "1 Euro"
+    return result
+
+
 def identify(pair: Pair, disconnected=None):
     # Leave headroom for the upload and response within the 95 s client timeout.
     deadline = monotonic() + 75
@@ -130,6 +161,8 @@ def identify(pair: Pair, disconnected=None):
             second = features(editor.decode_photo(pair.reverse_photo))
             if first is None or second is None:
                 raise HTTPException(422, "insufficient_detail")
-            return lookup(db, first, second, check)
+            result = lookup(db, first, second, check)
+            check()
+            return denomination_hint(result, first, second)
     finally:
         lock.release()

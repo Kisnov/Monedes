@@ -59,6 +59,11 @@ watch(
         <v-btn variant="text" type="button" @click="retry++">Reintentar</v-btn>
       </template>
       <template v-else-if="result">
+        <div v-if="result.denomination">
+          <strong>Posible moneda de 1 euro</strong>
+          <p>La cara común indica el valor. Comprueba el país y el año en la otra cara.</p>
+          <button type="button" @click="emit('fill', { 4: 1, 5: 'Euro' })">Usar valor y preparar búsqueda en Numista</button>
+        </div>
         <strong v-if="candidates.length">Posibles coincidencias en tu catálogo ({{ result.count }})</strong>
         <strong v-else>Sin coincidencias claras entre {{ result.compared }} fichas comparables.</strong>
         <p v-if="candidates.length">Confirma el año y la ceca. Puedes añadir otro ejemplar.</p>
