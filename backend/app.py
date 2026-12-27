@@ -1,7 +1,9 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 import base64
 import secrets
 import jwt
+import asyncio
+from threading import Event
 from fastapi import Request
 import editor
 import numista
@@ -85,8 +87,23 @@ def comparison_ready():
 
 
 @app.post("/api/identify", dependencies=[Depends(get_api_key)])
-def compare_photos(pair: identify.Pair):
-    return identify.identify(pair)
+async def compare_photos(pair: identify.Pair, request: Request):
+    cancelled = Event()
+
+    async def watch_connection():
+        # FastAPI has already consumed and validated the complete JSON body.
+        while (await request.receive())["type"] != "http.disconnect":
+            pass
+        cancelled.set()
+
+    watcher = asyncio.create_task(watch_connection())
+    try:
+        return await asyncio.to_thread(identify.identify, pair, cancelled.is_set)
+    finally:
+        cancelled.set()
+        watcher.cancel()
+        with suppress(asyncio.CancelledError):
+            await watcher
 
 
 def sqlite_connect(file):

@@ -1,6 +1,7 @@
 """Compare both faces locally. No photos or descriptors leave this server."""
 from io import BytesIO
 from threading import Lock, Thread
+from time import monotonic
 import logging
 
 import cv2
@@ -50,7 +51,7 @@ def similarity(query, candidate):
     return int(mask.sum()) if mask is not None and mask.sum() >= 6 else 0
 
 
-def prepare(db):
+def prepare(db, check=None):
     rows = db.execute("SELECT id, obverseimg, reverseimg FROM coins "
                       "WHERE obverseimg IS NOT NULL AND reverseimg IS NOT NULL").fetchall()
     # OpenNumismat photos are immutable in the editor. Replacements get new IDs.
@@ -58,6 +59,8 @@ def prepare(db):
     for stale in index.keys() - required:
         del index[stale]
     for photo in required - index.keys():
+        if check:
+            check()
         row = db.execute("SELECT image FROM photos WHERE id=?", (photo,)).fetchone()
         try:
             index[photo] = features(row[0]) if row and row[0] else None
@@ -81,11 +84,12 @@ def ready():
     return {"ready": not lock.locked()}
 
 
-def lookup(db, first, second):
-    rows = prepare(db)
+def lookup(db, first, second, check):
+    rows = prepare(db, check)
     ranked = []
     compared = 0
     for coin_id, a, b in rows:
+        check()
         front, back = index.get(a), index.get(b)
         if front is None or back is None:
             continue
@@ -100,20 +104,32 @@ def lookup(db, first, second):
                     scores.append(2 * min(x, y) + max(x, y))
         if scores:
             ranked.append((max(scores), coin_id))
+    check()
     ranked.sort(reverse=True)
     return {"compared": compared, "count": len(ranked),
             "ids": [coin_id for _, coin_id in ranked[:5]]}
 
 
-def identify(pair: Pair):
+def identify(pair: Pair, disconnected=None):
+    # Leave headroom for the upload and response within the 95 s client timeout.
+    deadline = monotonic() + 75
+
+    def check():
+        if monotonic() >= deadline:
+            raise HTTPException(504, "comparison_timeout")
+        if disconnected and disconnected():
+            raise HTTPException(499, "comparison_cancelled")
+
     if not lock.acquire(blocking=False):
         raise HTTPException(503, "comparison_busy")
     try:
         with editor.collection() as db:
+            check()
             first = features(editor.decode_photo(pair.obverse_photo))
+            check()
             second = features(editor.decode_photo(pair.reverse_photo))
             if first is None or second is None:
                 raise HTTPException(422, "insufficient_detail")
-            return lookup(db, first, second)
+            return lookup(db, first, second, check)
     finally:
         lock.release()
