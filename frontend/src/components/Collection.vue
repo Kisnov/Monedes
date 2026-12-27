@@ -148,7 +148,7 @@ const normalize = (s) =>
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
 const indexed = computed(() =>
-  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 19)].join(' ')))
+  coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 22)].join(' ')))
 )
 const counts = computed(() => {
   const map = new Map()
@@ -172,7 +172,9 @@ const results = computed(() => {
       const x = value(a, k),
         y = value(b, k)
       if (!x || !y) return Number(!x) - Number(!y)
-      return direction * (k === 'year' ? Number(x) - Number(y) : collator.compare(label(k, x), label(k, y)))
+      return direction * (['year', 'weight', 'diameter', 'paid', 'quantity'].includes(k)
+        && Number.isFinite(Number(x)) && Number.isFinite(Number(y))
+        ? Number(x) - Number(y) : collator.compare(label(k, x), label(k, y)))
     })
   }
   return rows
@@ -322,7 +324,7 @@ function choose(name) {
     <div class="bar">
       <strong aria-live="polite">{{ results.length }} resultados</strong>
       <v-spacer />
-      <ColumnPicker v-if="!grid && settings.file" :key="settings.file" :file="settings.file" :columns="columns" @change="visible = $event" />
+      <ColumnPicker v-if="!grid && settings.file && route.name !== 'images'" :key="settings.file" :file="settings.file" :columns="columns" @change="visible = $event" />
       <select v-model="order" aria-label="Ordenar">
         <option value="recent">Recientes</option>
         <option value="first">Original</option>
