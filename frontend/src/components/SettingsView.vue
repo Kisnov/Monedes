@@ -1,6 +1,5 @@
 <script setup>
 import {computed, onMounted, onUnmounted, ref} from "vue";
-import { useTheme } from 'vuetify'
 import { languageList, setLocale } from '@/i18n'
 import i18n from '@/i18n'
 import {appTitle} from "@/composables/appTitle.js"
@@ -43,8 +42,6 @@ const imageViewItems = [
   {value: 'both', title: 'image_view_both'},
 ]
 
-const appTheme = useTheme()
-
 onMounted(async () => {
   appTitle.pushTitle(i18n.global.t('title_settings'))
 
@@ -57,10 +54,6 @@ onUnmounted(async () => {
 
   appTitle.popTitle()
 })
-
-const handleThemeChange = (theme) => {
-  appTheme.change(theme)
-}
 
 const isChecking = ref(false);
 
@@ -94,7 +87,7 @@ const checkServer = async () => {
               v-model="currentTheme"
               rounded="xl"
               border
-              @update:model-value="handleThemeChange"
+              mandatory
           >
             <v-btn value="dark" icon="mdi-weather-night"></v-btn>
             <v-btn value="system" icon="mdi-brightness-auto"></v-btn>

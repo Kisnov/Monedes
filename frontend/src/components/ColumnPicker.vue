@@ -74,20 +74,20 @@ function apply() {
   </dialog>
 </template>
 <style scoped>
-dialog { margin: auto; width: min(96vw, 510px); border: none; border-radius: 12px; color: #193e36; padding: 0; }
-dialog::backdrop { background: #102e298c; }
+dialog { margin: auto; width: min(96vw, 510px); border: none; border-radius: 12px; color: var(--ink); padding: 0; }
+dialog::backdrop { background: #02061799; }
 article { display: flex; flex-direction: column; padding: 10px 14px; max-height: 90dvh; gap: 8px; }
 header, footer, .option, label { display: flex; align-items: center; justify-content: space-between; }
-h2 { font: 26px Georgia, serif; }
+h2 { font: 700 22px/1.2 system-ui, sans-serif; letter-spacing: -.03em; }
 .options { overflow-y: auto; overscroll-behavior: contain; }
-.option { border-bottom: 1px solid #dce5df; cursor: grab; }
+.option { border-bottom: 1px solid var(--line); cursor: grab; }
 label { flex: 1; justify-content: start; gap: 6px; min-height: 46px; cursor: pointer; min-width: 0; overflow-wrap: anywhere; }
-input { appearance: auto; width: 16px; height: 16px; flex: none; accent-color: #185c4d; }
+input { appearance: auto; width: 16px; height: 16px; flex: none; accent-color: var(--accent); }
 select { appearance: auto; min-height: 42px; font-size: 14px; color: inherit; }
 dialog button { min-width: 42px; min-height: 44px; padding: 0 6px; color: inherit; font-weight: 600; background: transparent; border: 0; border-radius: 6px; }
 .option button { font-size: 19px; }
-dialog button:hover { background: #edf5f1; }
-dialog .save { background: #185c4d; color: white; padding: 0 18px; }
+dialog button:hover { background: var(--hover); }
+dialog .save { background: var(--accent); color: var(--on-accent); padding: 0 18px; }
 :disabled { opacity: .4; }
 @media(max-width: 450px) { .option .v-icon { display: none; } }
 </style>

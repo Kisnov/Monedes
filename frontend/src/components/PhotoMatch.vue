@@ -83,8 +83,8 @@ watch(
 <style scoped>
 .comparison {
   grid-column: 1 / -1;
-  background: #f9f3e5;
-  color: #493718;
+  background: var(--notice-bg);
+  color: var(--notice);
   padding: 14px;
   border-radius: 10px;
   font-size: 14px;
@@ -94,7 +94,7 @@ watch(
   display: flex;
   align-items: center;
   gap: 12px;
-  border-top: 1px solid #d6cfbb;
+  border-top: 1px solid var(--line);
   padding-top: 10px;
   margin-top: 10px;
 }
@@ -106,7 +106,7 @@ button {
   min-height: 44px;
   cursor: pointer;
   font-weight: 600;
-  color: #17594b;
+  color: var(--accent);
   text-decoration: underline;
   text-align: left;
 }

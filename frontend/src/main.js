@@ -9,7 +9,7 @@ import { createVuetify } from 'vuetify'
 import { createVueI18nAdapter } from 'vuetify/locale/adapters/vue-i18n'
 import * as components from 'vuetify/components'
 import * as directives from 'vuetify/directives'
-import colors from 'vuetify/util/colors'
+import { currentTheme } from './composables/useSettings'
 import { md3 } from 'vuetify/blueprints'
 import { useI18n } from 'vue-i18n'
 
@@ -26,18 +26,20 @@ const vuetify = createVuetify({
     adapter: createVueI18nAdapter({ i18n, useI18n }),
   },
   theme: {
-    defaultTheme: 'dark',
+    defaultTheme: currentTheme.value,
     themes: {
       light: {
         dark: false,
         colors: {
-          primary: '#185c4d',
+          background: '#f6f8fb', surface: '#ffffff', primary: '#006e87',
+          'on-background': '#111827', 'on-surface': '#111827', 'on-primary': '#ffffff',
         }
       },
       dark: {
         dark: true,
         colors: {
-          primary: colors.orange.lighten1,
+          background: '#090c11', surface: '#121720', primary: '#39cbe7',
+          'on-background': '#f1f5f9', 'on-surface': '#f1f5f9', 'on-primary': '#061820',
         }
       }
     }

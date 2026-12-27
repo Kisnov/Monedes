@@ -47,7 +47,9 @@ const route = useRoute()
 const appTheme = useTheme()
 
 const updateAddressBar = () => {
-  const primaryColor = appTheme.current.value.colors.primary
+  const surface = appTheme.current.value.colors.surface
+  document.documentElement.style.colorScheme = appTheme.global.name.value
+  document.documentElement.style.backgroundColor = appTheme.current.value.colors.background
   let metaTag = document.querySelector('meta[name="theme-color"]')
   if (!metaTag) {
     metaTag = document.createElement('meta')
@@ -55,7 +57,7 @@ const updateAddressBar = () => {
     document.head.appendChild(metaTag)
   }
 
-  metaTag.setAttribute('content', primaryColor)
+  metaTag.setAttribute('content', surface)
 }
 
 const refreshApp = async () => {
@@ -117,11 +119,16 @@ const isServerAvailable = computed(() => {
   return true;
 });
 
-watch(() => appTheme.global.name.value, updateAddressBar)
+const modes = {
+  system: ['Sistema', 'mdi-monitor-cellphone'],
+  light: ['Claro', 'mdi-weather-sunny'],
+  dark: ['Oscuro', 'mdi-weather-night'],
+}
+watch(currentTheme, mode => appTheme.change(mode))
+watch(() => appTheme.global.name.value, updateAddressBar, { immediate: true })
 
 onMounted(async () => {
-  appTheme.change(currentTheme.value)
-  updateAddressBar();
+
 
   if (!isServerLess) {
     watch(serverUrl, async () => {
@@ -224,14 +231,23 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
-    <v-app-bar v-if="collectionSettings.editable" color="#143e37" :elevation="0">
+    <v-app-bar v-if="collectionSettings.editable" color="surface" :elevation="0">
       <v-btn v-if="route.name==='images'" icon="mdi-arrow-left" aria-label="Volver" @click="router.back()"/>
-      <v-icon v-else style="margin:0 10px 0 18px" color="#edc588" size="30" icon="mdi-circle-multiple-outline"/>
-      <v-toolbar-title style="font: bold 24px Georgia,serif">Monedes</v-toolbar-title>
+      <v-icon v-else style="margin:0 10px 0 18px" color="primary" size="30" icon="mdi-circle-multiple-outline"/>
+      <v-toolbar-title class="brand">Monedes</v-toolbar-title>
+      <v-menu>
+        <template #activator="{ props }">
+          <v-btn v-bind="props" :icon="modes[currentTheme]?.[1]" aria-label="Tema" :title="'Tema · ' + modes[currentTheme]?.[0]" />
+        </template>
+        <v-list aria-label="Tema">
+          <v-list-item v-for="([title, icon], mode) in modes" :key="mode" :title="title"
+            :prepend-icon="icon" :active="currentTheme === mode" @click="currentTheme = mode" />
+        </v-list>
+      </v-menu>
       <WhatsNew v-if="route.name !== 'images'" />
-      <v-btn v-if="route.name!=='images'" aria-label="Estadísticas" :icon="!mdAndUp" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" /><span v-if="mdAndUp" class="ml-2">Estadísticas</span></v-btn>
+      <v-btn v-if="route.name!=='images'" aria-label="Estadísticas" :icon="!mdAndUp" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" /><span v-if="mdAndUp" style="margin-left: 8px">Estadísticas</span></v-btn>
     </v-app-bar>
-    <v-app-bar v-else color="primary">
+    <v-app-bar v-else color="surface" :elevation="0">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
         @click="drawer = !drawer"
       ></v-app-bar-nav-icon>
@@ -277,7 +293,7 @@ const handleFileUpload = async (file) => {
       </v-list>
     </v-navigation-drawer>
 
-    <v-main v-if="collectionSettings.editable" style="background:#fbfaf7">
+    <v-main v-if="collectionSettings.editable">
       <Collection ref="catalog" :settings="collectionSettings" :files="serverFileList" v-show="route.name!=='images'"/>
       <ImagesView v-if="route.name==='images'" class="mx-auto"/>
     </v-main>
