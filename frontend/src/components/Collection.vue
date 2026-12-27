@@ -6,7 +6,7 @@ import ColumnPicker from './ColumnPicker.vue'
 import LibraryDialog from './LibraryDialog.vue'
 import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
-import SummaryView from './SummaryView.vue'
+import CatalogStats from './CatalogStats.vue'
 const route = useRoute()
 const props = defineProps(['settings', 'files'])
 const service = useService()
@@ -97,9 +97,13 @@ const choices = computed(() => options.value[facet.value].filter(([v]) =>
   normalize(label(facet.value, v)).includes(normalize(searchChoice.value.trim()))
 ))
 const extraCount = computed(() => active.value.filter((k) => k !== 'country' && k !== 'status').length)
-const group = ref('country')
 function value(c, k) {
-  if (k === 'purchaseYear') return String(c[24] || '').match(/^([0-9]{4})-/)?.[1] || ''
+  if (k === 'purchaseYear') {
+    const date = String(c[24] || '').trim()
+    if (!/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/.test(date)) return ''
+    const time = Date.parse(date)
+    return Number.isFinite(time) && new Date(time).toISOString().startsWith(date) ? date.slice(0, 4) : ''
+  }
   if (k === 'photos' && c.length < 29) return ''
   if (k === 'photos') return c[27] && c[28] ? 'Ambas caras' :
     c[27] ? 'Falta el reverso' : c[28] ? 'Falta el anverso' : 'Sin fotos'
@@ -108,6 +112,7 @@ function value(c, k) {
   return String(c[indexes[k]] ?? '').trim()
 }
 function label(k, v) {
+  if (!v) return 'Sin datos'
   if (k === 'year' && Number(v) < 0) return Math.abs(Number(v)) + ' a. C.'
   return k === 'status' ? props.settings.statuses[v] || v : v
 }
@@ -127,7 +132,7 @@ const options = computed(() => {
     if (excluded.length > 1) continue
     for (const k of excluded.length ? excluded : keys) {
       const v = value(c, k)
-      if (v) totals[k].set(v, (totals[k].get(v) || 0) + 1)
+      totals[k].set(v, (totals[k].get(v) || 0) + 1)
     }
   }
   return Object.fromEntries(keys.map((k) => {
@@ -150,14 +155,6 @@ const normalize = (s) =>
 const indexed = computed(() =>
   coins.value.map((c) => normalize([...c.slice(1, 12), ...c.slice(13, 22)].join(' ')))
 )
-const counts = computed(() => {
-  const map = new Map()
-  for (const c of results.value) {
-    const key = value(c, group.value)
-    if (key) map.set(key, (map.get(key) || 0) + 1)
-  }
-  return [...map].sort((a, b) => b[1] - a[1]).slice(0, 10)
-})
 const sortKey = computed(() => order.value.replace(/^-/, ''))
 function sortBy(k) {
   order.value = order.value === k ? '-' + k : k
@@ -230,13 +227,16 @@ async function saved(record) {
   await reload()
   selected.value = record.id
 }
-function showMissing() {
-  missing.value = true
-  stats.value = false
-}
-function choose(name) {
-  filters[group.value].clear()
-  filters[group.value].set(name, true)
+function choose(key, name, range) {
+  if (range.length && key !== 'purchaseYear') {
+    filters.purchaseYear.clear()
+    for (const year of range) filters.purchaseYear.set(year, true)
+  }
+  if (key === 'missing') missing.value = true
+  else {
+    filters[key].clear()
+    filters[key].set(name, true)
+  }
   if (extraCount.value) expanded.value = true
   stats.value = false
 }
@@ -455,45 +455,15 @@ function choose(name) {
       @close="editing = false"
       @saved="saved"
     />
-    <v-dialog v-model="stats" max-width="610" scrollable
-      ><v-card>
-        <v-toolbar color="surface" title="Estadísticas"
-          ><v-btn icon="mdi-close" aria-label="Cerrar" @click="stats = false"
-        /></v-toolbar>
-        <v-card-text
-          ><SummaryView /><v-btn
-            variant="tonal"
-            @click="showMissing"
-            >Sin miniatura · {{ results.filter((c) => !c[12]).length }}</v-btn
-          >
-          <div class="breakdown">
-            <label for="group">Agrupar {{ results.length }} resultados por</label>
-            <select id="group" v-model="group">
-              <option
-                v-for="k in ['country', 'year', 'period', 'status', 'denomination']"
-                :key="k"
-                :value="k"
-              >
-                {{ fields[k] }}
-              </option>
-            </select>
-          </div>
-          <p v-if="counts.length">Hasta 10 grupos con más fichas. Pulsa una barra para filtrar.</p>
-          <p v-else>No hay datos para este grupo.</p>
-          <button v-for="[name, n] in counts" :key="name" class="chart" @click="choose(name)">
-            <span>{{ label(group, name) }}</span
-            ><span class="track"><i :style="{ width: (n / counts[0][1]) * 100 + '%' }" /></span
-            ><strong>{{ n }}</strong>
-          </button>
-        </v-card-text>
-      </v-card></v-dialog
-    >
+    <v-dialog v-model="stats" fullscreen aria-label="Estadísticas">
+      <CatalogStats v-if="stats" :rows="results" :total="coins.length" :fields="fields"
+        :value="value" :label="label" @select="choose" @close="stats = false" />
+    </v-dialog>
     <v-snackbar :model-value="!!notice" @update:model-value="notice = ''">{{ notice }}</v-snackbar>
   </div>
 </template>
 <style scoped>
-.piece,
-.chart {
+.piece {
   background: transparent;
   color: inherit;
   border: none;
@@ -501,8 +471,7 @@ function choose(name) {
   padding: 0;
   font: inherit;
 }
-.piece:focus-visible,
-.chart:focus-visible {
+.piece:focus-visible {
   outline: 3px solid #185c4d;
   outline-offset: 3px;
 }
@@ -525,8 +494,7 @@ function choose(name) {
 .heading,
 .bar,
 .piece,
-.image,
-.chart {
+.image {
   display: flex;
   align-items: center;
 }
@@ -655,24 +623,6 @@ dialog p { color: #536460; font-size: 14px; }
 .applied button:hover {
   background: #d3e6dc;
 }
-.breakdown {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 20px 0 8px;
-  font-weight: 600;
-}
-.breakdown + p {
-  font-size: 14px;
-  color: #536460;
-  margin-bottom: 8px;
-}
-.chart:hover,
-.chart:focus-visible {
-  background: #f1f5f2;
-}
 .table-wrap { overflow-x: auto; }
 table {
   table-layout: fixed;
@@ -793,29 +743,6 @@ select {
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
-}
-.chart {
-  width: 100%;
-  gap: 12px;
-  min-height: 44px;
-  text-align: left;
-}
-.chart span:first-child {
-  width: 35%;
-  overflow-wrap: anywhere;
-}
-.track {
-  flex: 1;
-  background: #e6ece9;
-}
-.track i {
-  display: block;
-  height: 10px;
-  background: #216454;
-}
-.chart strong {
-  width: 4ch;
-  text-align: right;
 }
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   .piece:hover img {

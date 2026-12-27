@@ -3,7 +3,7 @@ import { onMounted, ref } from 'vue'
 
 const dialog = ref(null)
 // Change this ID when publishing new notes, independently of upstream releases.
-const edition = 'filters-library-photos'
+const edition = 'catalog-columns-analytics'
 const storageKey = 'monedes.seenNews'
 
 onMounted(() => {
@@ -28,19 +28,19 @@ onMounted(() => {
         <button aria-label="Cerrar novedades" @click="dialog.close()"><v-icon icon="mdi-close" /></button>
       </header>
       <section>
-        <h3>Combina varios filtros</h3>
-        <p>Un toque incluye, dos excluyen y tres quitan el filtro.</p>
+        <h3>Filtra por lugar</h3>
+        <p>Combina lugar de compra, venta y almacenamiento. Un toque incluye, dos excluyen y tres quitan el filtro.</p>
         <div class="legend">
           <span><b>✓</b> Incluir</span><span><b>−</b> Excluir</span>
         </div>
       </section>
       <section>
-        <h3>Importa otra colección</h3>
-        <p>En «Colecciones · Importar .db», abre una copia de OpenNumismat v10 o revisa los duplicados y añade solo las fichas que elijas.</p>
+        <h3>Personaliza la lista</h3>
+        <p>En la vista de lista, pulsa «Configurar columnas» para elegir el orden, la visibilidad y el ancho.</p>
       </section>
       <section>
-        <h3>Compara las dos caras</h3>
-        <p>Al añadir una moneda, fotografía ambas caras para buscar coincidencias en tu colección. Revisa el año y la ceca.</p>
+        <h3>Explora tus estadísticas</h3>
+        <p>Consulta compras, países y fotos pendientes. Pulsa un gráfico para ver las fichas correspondientes.</p>
       </section>
       <button class="done" autofocus @click="dialog.close()">Ver mi colección</button>
     </article>
