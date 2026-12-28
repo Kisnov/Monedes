@@ -322,6 +322,19 @@ textarea,
   text-align: center;
   cursor: pointer;
   border-style: dashed;
+  display: grid;
+  place-items: center;
+  gap: 6px;
+  min-height: 90px;
+  background: var(--subtle);
+  font-weight: 600;
+}
+.photo :deep(.v-icon) { color: var(--accent); }
+.photo:hover { border-color: var(--accent); }
+fieldset { min-width: 0; }
+input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .guide { font-size: 14px; color: var(--muted); }
 .match {
@@ -338,7 +351,8 @@ textarea,
   min-height: 44px;
   align-items: center;
   cursor: pointer;
-  text-decoration: underline;
+  justify-content: center;
+  width: 100%;
   color: var(--accent);
 }
 .album input,
@@ -354,7 +368,7 @@ textarea,
   outline: 2px solid currentColor;
 }
 .photo img {
-  height: 80px;
+  height: 120px;
   width: 100%;
   object-fit: contain;
 }

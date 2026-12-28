@@ -1,5 +1,5 @@
 <script setup>
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { nextTick, computed, reactive, ref, onMounted, onUnmounted, watch } from 'vue'
 import { api, useService } from '../composables/useService'
 import ColumnPicker from './ColumnPicker.vue'
@@ -8,6 +8,22 @@ import CoinEditor from './CoinEditor.vue'
 import CoinView from './CoinView.vue'
 import CatalogStats from './CatalogStats.vue'
 const route = useRoute()
+const router = useRouter()
+const stats = computed(() => route.query.view === 'stats')
+let catalogScroll = 0
+
+function toggleStats() {
+  const query = { ...route.query }
+  if (stats.value) delete query.view
+  else query.view = 'stats'
+  router.push({ path: route.path, query })
+}
+
+watch(stats, async open => {
+  if (open) catalogScroll = window.scrollY
+  await nextTick()
+  window.scrollTo(0, open ? 0 : catalogScroll)
+})
 const props = defineProps(['settings', 'files'])
 const service = useService()
 const coins = ref([]),
@@ -143,7 +159,6 @@ const options = computed(() => {
   }))
 })
 const limit = ref(48),
-  stats = ref(false),
   notice = ref(''),
   grid = ref(localStorage.catalogMode !== 'list')
 const loading = ref(true)
@@ -193,7 +208,7 @@ async function reload() {
 }
 const library = ref(null)
 defineExpose({
-  showStats: () => (stats.value = true),
+  toggleStats,
   hasDraft: () => editing.value || library.value?.isOpen(),
 })
 onMounted(reload)
@@ -242,11 +257,15 @@ function choose(key, name, range) {
     filters[key].set(name, true)
   }
   if (extraCount.value) expanded.value = true
-  stats.value = false
+  catalogScroll = 0
+  toggleStats()
 }
 </script>
 <template>
-  <div class="catalog">
+  <div>
+    <CatalogStats v-if="stats" :rows="results" :total="coins.length" :fields="fields"
+      :value="value" :label="label" @select="choose" />
+    <div v-show="!stats" class="catalog">
     <div class="heading">
       <div>
         <LibraryDialog ref="library" :files="files" :current="settings.file" @merged="reload" />
@@ -353,7 +372,7 @@ function choose(key, name, range) {
       No hay monedas que coincidan. Prueba con otro término o limpia los filtros.
     </p>
     <div v-if="!grid && results.length" class="table-wrap">
-      <table aria-label="Comparar monedas" :style="{ width: tableWidth + 'px' }">
+      <table aria-label="Comparar monedas" :style="{ '--table-width': tableWidth + 'px' }">
       <colgroup><col v-for="c in visible" :key="c.key" :style="{ width: c.width + 'px' }" /></colgroup>
       <thead>
         <tr>
@@ -389,12 +408,14 @@ function choose(key, name, range) {
           @click="selected = c[0]"
           v-intersect="(visible) => visible && preview(c)"
         >
-          <td v-for="{ key: k } in visible" :key="k">
+          <td v-for="{ key: k } in visible" :key="k" :data-field="k" :data-label="columns[k]" :class="{ thumbnail: k === 'photo' }">
             <span v-if="k === 'photo'" class="image">
               <img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]">—</span>
             </span>
             <button v-else-if="k === 'title'" @click.stop="selected = c[0]">{{ value(c, k) || 'Ver ficha' }}</button>
-            <template v-else>{{ label(k, value(c, k)) || '—' }}</template>
+            <span v-else-if="!value(c, k)" class="unknown" aria-label="Sin datos">—</span>
+            <span v-else-if="k === 'status'" class="status">{{ label(k, value(c, k)) }}</span>
+            <template v-else>{{ label(k, value(c, k)) }}</template>
           </td>
         </tr>
       </tbody>
@@ -410,7 +431,7 @@ function choose(key, name, range) {
       >
         <span class="image"
           ><img v-if="images[c[12]]" :src="images[c[12]]" alt="" /><span v-else-if="!c[12]"
-            >Sin foto</span
+            ><v-icon icon="mdi-image-off-outline" size="24" /> Sin foto</span
           ></span
         >
         <span class="caption"
@@ -466,10 +487,7 @@ function choose(key, name, range) {
       @close="editing = false"
       @saved="saved"
     />
-    <v-dialog v-model="stats" fullscreen aria-label="Estadísticas">
-      <CatalogStats v-if="stats" :rows="results" :total="coins.length" :fields="fields"
-        :value="value" :label="label" @select="choose" @close="stats = false" />
-    </v-dialog>
+    </div>
     <v-snackbar :model-value="!!notice" @update:model-value="notice = ''">{{ notice }}</v-snackbar>
   </div>
 </template>
@@ -497,7 +515,7 @@ function choose(key, name, range) {
   margin-right: 7px;
 }
 .catalog {
-  max-width: 1760px;
+  max-width: 1920px;
   margin: auto;
   padding: 24px 3vw 64px;
   color: var(--ink);
@@ -639,6 +657,7 @@ dialog p { color: var(--muted); font-size: 14px; }
 .table-wrap { overflow-x: auto; }
 table {
   table-layout: fixed;
+  min-width: var(--table-width);
   width: 100%;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
@@ -646,7 +665,8 @@ table {
 }
 th,
 td {
-  padding: 6px;
+  padding: 10px;
+  line-height: 1.4;
   text-align: left;
   overflow-wrap: anywhere;
   border-bottom: 1px solid var(--line);
@@ -666,6 +686,50 @@ table button {
   font-weight: 600;
   color: var(--accent);
 }
+th, th button { color: var(--muted); font-size: 13px; font-weight: 600; }
+th button:hover, th[aria-sort] button { color: var(--accent); }
+th { padding-block: 5px; }
+th button { padding: 0; }
+.unknown { color: var(--muted); }
+.status {
+  display: inline-block;
+  color: var(--ink);
+  background: var(--subtle);
+  border: 1px solid var(--line);
+  padding: 3px 9px;
+  font-size: 13px;
+  border-radius: 6px;
+}
+@media (max-width: 720px) {
+  /* Maintain the column order and labels without sideways scrolling on phones. */
+  table, tbody { display: block; min-width: 0; }
+  colgroup { display: none; }
+  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  thead:focus-within { position: static; clip-path: none; display: block; width: 100%; height: auto; overflow: auto; }
+  tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 14px;
+    border-bottom: 1px solid var(--line);
+  }
+  tbody tr:last-child { border: 0; }
+  tbody td, tbody td.thumbnail { display: block; border: 0; padding: 0; align-self: center; }
+  tbody tr:has(button, .status) td:has(.unknown) { display: none; }
+  tbody td:not(.thumbnail, [data-field="title"])::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+  tbody td:only-child { grid-column: 1 / -1; }
+  tbody td button { font-size: 16px; }
+}
+td.thumbnail { padding: 7px 6px 7px 10px; }
+td button { color: var(--ink); }
+tbody tr:hover button, tbody tr:focus-within button { color: var(--accent); }
+tbody tr:last-child td { border-bottom: 0; }
 tbody tr {
   cursor: pointer;
 }
@@ -675,8 +739,8 @@ tbody tr:focus-within {
 }
 table .image {
   width: 100%;
-  max-width: 90px;
-  border-radius: 4px;
+  max-width: 126px;
+  border-radius: 6px;
 }
 .missing {
   display: flex;
@@ -710,8 +774,8 @@ select {
   flex-wrap: wrap;
 }
 .bar select {
-  border: 0;
-  background: transparent;
+  border: 1px solid var(--line);
+  background: var(--surface);
   font-size: 14px;
 }
 .gallery {
@@ -744,8 +808,8 @@ select {
   font-size: 14px;
 }
 .image img {
-  width: 94%;
-  height: 90%;
+  width: 100%;
+  height: 100%;
   object-fit: contain;
   transition: transform 0.2s ease-out;
 }
@@ -836,10 +900,30 @@ select {
 }
 aside h2 { display: none; }
 .gallery .piece:hover { border-color: var(--accent); }
+.gallery .image > span { display: grid; justify-items: center; gap: 6px; }
+.gallery .caption { border-top: 1px solid var(--line); padding: 14px; }
+.caption strong { font-weight: 600; }
+.results { min-width: 0; }
+.bar strong { font-size: 16px; }
+@media (max-width: 720px) {
+  .bar { margin-block: 10px; }
+  .bar strong { font-size: 13px; }
+  .gallery .caption { padding: 10px; }
+  .bar select { max-width: 96px; }
+  .heading p { font-size: 13px; }
+  .heading :deep(.access) { min-height: 38px; }
+}
+@media (pointer: fine) and (min-width: 960px) {
+  aside .tools .facet, aside .extra .facet { min-height: 38px; }
+}
 .table-wrap { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; }
 .tools :deep(.v-field) { background: var(--surface); border-radius: 8px; }
 @media (min-width: 960px) {
-  .workspace { display: grid; grid-template-columns: 252px minmax(0, 1fr); gap: 24px; align-items: start; }
+  .heading > div { display: grid; grid-template-columns: minmax(0, auto) auto; align-items: center; column-gap: 22px; }
+  .heading :deep(.access) { grid-column: 2; grid-row: 1 / 3; padding: 0 14px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); }
+  .heading :deep(.access:hover) { background: var(--hover); }
+  .catalog { padding-inline: clamp(20px, 2.4vw, 46px); }
+  .workspace { display: grid; grid-template-columns: clamp(212px, 15vw, 260px) minmax(0, 1fr); gap: 20px; align-items: start; }
   aside {
     position: sticky;
     top: 76px;
@@ -857,7 +941,7 @@ aside h2 { display: none; }
   .facet { min-height: 44px; font-size: 14px; border-color: transparent; padding: 0 8px; }
   .facet:hover { background: var(--hover); }
   .missing { border-bottom: 1px solid var(--line); padding: 0 8px; }
-  .bar { margin-top: 0; }
+  .bar { margin: 0 0 12px; }
 }
 @media (max-width: 480px) {
   .caption { padding: 10px; }
