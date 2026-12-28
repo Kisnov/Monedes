@@ -158,7 +158,7 @@ onMounted(async () => {
     const cannotOpen = !serverVersion.value ||
       (!serverFileList.value.length && globalStatus.hasError.value) ||
       (isOpened && !collectionSettings.value.type)
-    if (starting.value && cannotOpen) {
+    if (starting.value && cannotOpen && !collectionSettings.value.type) {
       failure.value ||= unavailable
     }
   } catch (error) {
@@ -174,11 +174,13 @@ async function start() {
   const urlParam = route.query.db
 
   await refreshApp();
-  if (failure.value) return
 
   if (urlParam && !serverFileList.value.includes("collection.db")) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
+    if (collectionSettings.value.type) failure.value = ''
+  } else if (failure.value) {
+    return
   } else if (serverFileList.value.includes('collection.db') && (serverFileList.value.length === 1 ||
       (await api.get('/api/settings', { params: { f: 'collection.db' } })).data.editable)) {
     const file = sessionStorage.getItem('catalogFile')
@@ -263,6 +265,7 @@ const handleFileUpload = async (file) => {
         <p>{{ failure || 'Abriendo tu colección…' }}</p>
         <v-btn v-if="failure" color="primary" @click="retry">Reintentar</v-btn>
         <v-progress-linear v-else indeterminate color="primary" />
+        <v-btn v-if="failure" variant="text" @click="failure = ''; router.push('/settings')">Configuración</v-btn>
       </section>
     </main>
 
