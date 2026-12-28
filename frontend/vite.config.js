@@ -11,6 +11,7 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), '')
 
+  const hosted = !env.VITE_PLATFORM_ANDROID && !env.VITE_SERVERLESS
   let proxy = {}
   if (mode === 'development') {
     proxy = {
@@ -42,6 +43,8 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
+          // Access must receive navigations, including its sign-in callback.
+          ...(hosted && { navigateFallback: null, globIgnores: ['**/*.html'] }),
           ignoreURLParametersMatching: [/^v$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           cleanupOutdatedCaches: true,
