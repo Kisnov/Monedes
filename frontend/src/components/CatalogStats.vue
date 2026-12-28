@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 
 const props = defineProps(['rows', 'total', 'fields', 'value', 'label'])
-const emit = defineEmits(['select', 'close'])
+const emit = defineEmits(['select'])
 const tabs = ['Resumen', 'Distribución', 'Compras']
 const tab = ref('Resumen'), group = ref('country'), search = ref(''), limit = ref(12)
 const unit = ref('Fichas'), from = ref(''), to = ref('')
@@ -84,7 +84,6 @@ function choose(key, name) {
     <div class="inner">
       <header>
         <div><h2>Estadísticas</h2><p>{{ fmt(props.rows.length) }} fichas en la selección del catálogo</p></div>
-        <button class="close" aria-label="Volver al catálogo" @click="emit('close')"><v-icon icon="mdi-close" /></button>
       </header>
       <nav aria-label="Estadísticas">
         <button v-for="name in tabs" :key="name" :aria-pressed="tab === name" @click="tab = name">{{ name }}</button>
@@ -194,15 +193,13 @@ function choose(key, name) {
 .dashboard {
   background: var(--canvas);
   color: var(--ink);
-  overflow-y: auto;
-  height: 100dvh;
   font: 15px/1.45 system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
 }
-.inner { max-width: 1340px; margin: auto; padding: 26px 4vw 50px; }
+.inner { max-width: 1560px; margin: auto; padding: 14px 3vw 50px; }
 header, nav, .controls, .top, .line, .mix, .legend button, .bars { display: flex; align-items: center; gap: 12px; }
 header, .top, .line { justify-content: space-between; }
-header { position: sticky; top: 0; background: var(--canvas); z-index: 1; padding: 10px 0; }
+header { padding: 10px 0; }
 h2 { font-size: 28px; letter-spacing: -.03em; }
 h3 { font-weight: 600; font-size: 17px; }
 p, small, .coverage { color: var(--muted); font-size: 14px; }
@@ -210,7 +207,6 @@ button, select, input { font: inherit; border: 0; color: var(--accent); backgrou
 button:hover { background: var(--hover); }
 button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 button:disabled { color: var(--muted); cursor: default; }
-.close { width: 44px; border-radius: 8px; background: var(--subtle); color: var(--ink); }
 nav { border-bottom: 1px solid var(--line); gap: 22px; }
 nav button { color: var(--muted); border-bottom: 3px solid transparent; font-weight: 600; }
 nav [aria-pressed=true] { border-color: var(--accent); color: var(--accent); }

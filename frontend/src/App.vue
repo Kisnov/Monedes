@@ -283,7 +283,12 @@ const handleFileUpload = async (file) => {
         </v-list>
       </v-menu>
       <WhatsNew v-if="route.name !== 'images'" />
-      <v-btn v-if="route.name!=='images'" aria-label="Estadísticas" :icon="!mdAndUp" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" /><span v-if="mdAndUp" style="margin-left: 8px">Estadísticas</span></v-btn>
+      <v-btn v-if="route.name !== 'images'" color="primary" :variant="route.query.view === 'stats' ? 'tonal' : 'text'"
+        :aria-label="route.query.view === 'stats' ? 'Volver al catálogo' : 'Estadísticas'"
+        :icon="!mdAndUp" @click="catalog.toggleStats()">
+        <v-icon :icon="route.query.view === 'stats' ? 'mdi-arrow-left' : 'mdi-chart-bar'" />
+        <span v-if="mdAndUp" style="margin-left: 8px">{{ route.query.view === 'stats' ? 'Catálogo' : 'Estadísticas' }}</span>
+      </v-btn>
     </v-app-bar>
     <v-app-bar v-else-if="!starting && !failure" color="surface" :elevation="0">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"

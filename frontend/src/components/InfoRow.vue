@@ -1,10 +1,10 @@
 <template>
   <template v-if="value || $slots.default">
-    <v-col tag="dt" cols="12" sm="3" class="text-medium-emphasis">
+    <v-col tag="dt" cols="5" class="text-medium-emphasis">
       {{ title }}
     </v-col>
 
-    <v-col tag="dd" cols="12" sm="9" class="font-weight-bold">
+    <v-col tag="dd" cols="7" class="font-weight-medium">
       <slot>{{ value }}</slot>
     </v-col>
   </template>
