@@ -191,7 +191,11 @@ async function reload() {
     loading.value = false
   }
 }
-defineExpose({ showStats: () => (stats.value = true) })
+const library = ref(null)
+defineExpose({
+  showStats: () => (stats.value = true),
+  hasDraft: () => editing.value || library.value?.isOpen(),
+})
 onMounted(reload)
 onUnmounted(() => Object.values(images.value).forEach((url) => url && URL.revokeObjectURL(url)))
 async function preview(c) {
@@ -245,7 +249,7 @@ function choose(key, name, range) {
   <div class="catalog">
     <div class="heading">
       <div>
-        <LibraryDialog :files="files" :current="settings.file" @merged="reload" />
+        <LibraryDialog ref="library" :files="files" :current="settings.file" @merged="reload" />
         <p>{{ coins.length.toLocaleString('es-ES') }} fichas · {{ countries }} países</p>
       </div>
       <v-btn color="primary" prepend-icon="mdi-plus" height="46" variant="flat" @click="edit(null)"
