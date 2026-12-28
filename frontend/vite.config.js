@@ -29,6 +29,13 @@ export default defineConfig(({ mode }) => {
     plugins: [
       vue(),
       VitePWA({
+        // The hosted worker must install even before Access has authenticated the browser.
+        ...(hosted && {
+          strategies: 'injectManifest',
+          srcDir: 'src',
+          filename: 'sw.js',
+          injectManifest: { injectionPoint: undefined },
+        }),
         registerType: 'autoUpdate',
         manifest: {
           id: env.VITE_BASE_PATH || '/OpenNumismatWeb/',
@@ -43,8 +50,6 @@ export default defineConfig(({ mode }) => {
           ],
         },
         workbox: {
-          // Access must receive navigations, including its sign-in callback.
-          ...(hosted && { navigateFallback: null, globIgnores: ['**/*.html'] }),
           ignoreURLParametersMatching: [/^v$/],
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2,wasm}'],
           cleanupOutdatedCaches: true,
