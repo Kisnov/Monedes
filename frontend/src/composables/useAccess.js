@@ -12,6 +12,7 @@ export function useAccess(catalog) {
   const retry = () => location.replace('/' + fragment)
   if (!hosted) return { starting, failure, prompt, login }
 
+  let deferred = false
   let pending
   let leaving = false
   const returned = new URLSearchParams(location.search).get('access') === 'renew'
@@ -25,6 +26,12 @@ export function useAccess(catalog) {
         cache: 'no-store', redirect: 'manual', signal: AbortSignal.timeout(10000),
       })
       if (response.type === 'opaqueredirect') {
+        const draft = catalog.value?.hasDraft()
+        if (draft && (deferred || prompt.value.open)) return
+        if (!draft && Date.now() < guardUntil) {
+          failure.value = 'No se pudo renovar la sesión. Vuelve a identificarte.'
+          return
+        }
         // A previously installed Monedes worker serves cached HTML even for login
         // navigations. Release just that registration before leaving this tab.
         const worker = await navigator.serviceWorker?.getRegistration('/')
@@ -33,13 +40,12 @@ export function useAccess(catalog) {
         }
         if (catalog.value?.hasDraft()) {
           if (!prompt.value.open) prompt.value.showModal()
-        } else if (Date.now() < guardUntil) {
-          failure.value = 'No se pudo renovar la sesión. Vuelve a identificarte.'
         } else if (!leaving && !failure.value) {
           leaving = true
           location.replace(login)
         }
       } else if (response.ok && response.headers.get('content-type')?.includes('application/json')) {
+        deferred = false
         prompt.value?.close()
       }
     } catch {
@@ -55,6 +61,7 @@ export function useAccess(catalog) {
   const interceptor = api.interceptors.response.use(undefined, async error => {
     if (error.config?.url?.startsWith('/api/') && !error.config.skipInterceptor &&
         (error.code === 'ERR_NETWORK' || [401, 403].includes(error.response?.status))) {
+      deferred = false
       await verify()
       if (starting.value && !failure.value) {
         failure.value = error.response?.status === 403
@@ -78,5 +85,10 @@ export function useAccess(catalog) {
     api.interceptors.response.eject(interceptor)
   })
 
-  return { starting, failure, prompt, login, unavailable, retry }
+  function backToDraft() {
+    deferred = true
+    prompt.value.close()
+  }
+
+  return { starting, failure, prompt, login, unavailable, retry, backToDraft }
 }

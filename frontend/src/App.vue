@@ -7,7 +7,7 @@ import FileUploaderView from '@/components/FileUploaderView.vue'
 import Collection from '@/components/Collection.vue'
 import { useAccess } from './composables/useAccess'
 const catalog = ref(null)
-const { starting, failure, prompt, login, unavailable, retry } = useAccess(catalog)
+const { starting, failure, prompt, login, unavailable, retry, backToDraft } = useAccess(catalog)
 import CoinListView from "@/components/CoinListView.vue";
 import SettingsView from "@/components/SettingsView.vue";
 import AboutView from "@/components/AboutView.vue";
@@ -251,11 +251,11 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
-    <dialog ref="prompt" class="access-message" aria-labelledby="access-title">
+    <dialog ref="prompt" class="access-message" aria-labelledby="access-title" @cancel.prevent="backToDraft">
       <h2 id="access-title">Tu sesión ha caducado</h2>
       <p>Identifícate en otra pestaña y vuelve aquí. Mantén esta pestaña abierta para conservar tus cambios.</p>
       <a :href="login" target="_blank" rel="noopener">Identificarme</a>
-      <v-btn variant="text" @click="prompt.close()">Volver sin guardar</v-btn>
+      <v-btn variant="text" @click="backToDraft">Volver a la edición</v-btn>
     </dialog>
     <main v-if="starting || failure">
       <section class="access-message" role="status">
