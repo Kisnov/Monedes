@@ -5,6 +5,7 @@ import { api } from '../composables/useService'
 const props = defineProps(['current', 'files'])
 const emit = defineEmits(['merged'])
 const modal = ref(null), files = ref([...props.files]), file = ref(null), name = ref('')
+defineExpose({ isOpen: () => modal.value?.open })
 const busy = ref(''), message = ref(''), review = ref(null), selected = ref(new Set())
 const search = ref(''), duplicatesOnly = ref(false), page = ref(0)
 const label = f => f === 'collection.db' ? 'Mi colección' : f.slice(0, -3)

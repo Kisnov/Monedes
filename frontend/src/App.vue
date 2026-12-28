@@ -5,7 +5,9 @@ import {useDisplay, useTheme} from 'vuetify'
 import {appTitle} from "@/composables/appTitle.js";
 import FileUploaderView from '@/components/FileUploaderView.vue'
 import Collection from '@/components/Collection.vue'
+import { useAccess } from './composables/useAccess'
 const catalog = ref(null)
+const { starting, failure, prompt, login, unavailable, retry, backToDraft } = useAccess(catalog)
 import CoinListView from "@/components/CoinListView.vue";
 import SettingsView from "@/components/SettingsView.vue";
 import AboutView from "@/components/AboutView.vue";
@@ -151,6 +153,23 @@ onMounted(async () => {
     });
   }
 
+  try {
+    await start()
+    const cannotOpen = !serverVersion.value ||
+      (!serverFileList.value.length && globalStatus.hasError.value) ||
+      (isOpened && !collectionSettings.value.type)
+    if (starting.value && cannotOpen && !collectionSettings.value.type) {
+      failure.value ||= unavailable
+    }
+  } catch (error) {
+    if (!starting.value) throw error
+    failure.value ||= unavailable
+  } finally {
+    starting.value = false
+  }
+})
+
+async function start() {
   await router.isReady()
   const urlParam = route.query.db
 
@@ -159,6 +178,9 @@ onMounted(async () => {
   if (urlParam && !serverFileList.value.includes("collection.db")) {
     const dbUrl = decodeURIComponent(urlParam)
     await openFile(dbUrl, 'url')
+    if (collectionSettings.value.type) failure.value = ''
+  } else if (failure.value) {
+    return
   } else if (serverFileList.value.includes('collection.db') && (serverFileList.value.length === 1 ||
       (await api.get('/api/settings', { params: { f: 'collection.db' } })).data.editable)) {
     const file = sessionStorage.getItem('catalogFile')
@@ -172,7 +194,7 @@ onMounted(async () => {
   } else if (serverFileList.value.length === 1) {
     await openFile(serverFileList.value[0], 'remote')
   }
-})
+}
 
 const openFile = async (file, connection_type) => {
   if (!file)
@@ -231,6 +253,22 @@ const handleFileUpload = async (file) => {
 
 <template>
   <v-app>
+    <dialog ref="prompt" class="access-message" aria-labelledby="access-title" @cancel.prevent="backToDraft">
+      <h2 id="access-title">Tu sesión ha caducado</h2>
+      <p>Identifícate en otra pestaña y vuelve aquí. Mantén esta pestaña abierta para conservar tus cambios.</p>
+      <a :href="login" target="_blank" rel="noopener">Identificarme</a>
+      <v-btn variant="text" @click="backToDraft">Volver a la edición</v-btn>
+    </dialog>
+    <main v-if="starting || failure">
+      <section class="access-message" role="status">
+        <h1>Monedes</h1>
+        <p>{{ failure || 'Abriendo tu colección…' }}</p>
+        <v-btn v-if="failure" color="primary" @click="retry">Reintentar</v-btn>
+        <v-progress-linear v-else indeterminate color="primary" />
+        <v-btn v-if="failure" variant="text" @click="failure = ''; router.push('/settings')">Configuración</v-btn>
+      </section>
+    </main>
+
     <v-app-bar v-if="collectionSettings.editable" color="surface" :elevation="0">
       <v-btn v-if="route.name==='images'" icon="mdi-arrow-left" aria-label="Volver" @click="router.back()"/>
       <v-icon v-else style="margin:0 10px 0 18px" color="primary" size="30" icon="mdi-circle-multiple-outline"/>
@@ -247,7 +285,7 @@ const handleFileUpload = async (file) => {
       <WhatsNew v-if="route.name !== 'images'" />
       <v-btn v-if="route.name!=='images'" aria-label="Estadísticas" :icon="!mdAndUp" @click="catalog.showStats()"><v-icon icon="mdi-chart-bar" /><span v-if="mdAndUp" style="margin-left: 8px">Estadísticas</span></v-btn>
     </v-app-bar>
-    <v-app-bar v-else color="surface" :elevation="0">
+    <v-app-bar v-else-if="!starting && !failure" color="surface" :elevation="0">
       <v-app-bar-nav-icon v-if="route.name === 'home' || (route.name === 'open' && !isOpened)"
         @click="drawer = !drawer"
       ></v-app-bar-nav-icon>
@@ -298,9 +336,9 @@ const handleFileUpload = async (file) => {
       <ImagesView v-if="route.name==='images'" class="mx-auto"/>
     </v-main>
     <v-main v-else>
-      <FileUploaderView v-if="(route.name === 'home' && !isOpened) || route.name === 'open'"
+      <FileUploaderView v-if="!starting && !failure && ((route.name === 'home' && !isOpened) || route.name === 'open')"
         :onFileUploaded="handleFileUpload" class="mx-auto" />
-      <FileServerView v-if="((route.name === 'home' && !isOpened) || route.name === 'open') && isServerAvailable"
+      <FileServerView v-if="!starting && !failure && ((route.name === 'home' && !isOpened) || route.name === 'open') && isServerAvailable"
         :file_list="serverFileList" :onFileSelected="handleRemoteFileSelected" class="mx-auto" />
 
       <!-- phone layout -->
@@ -398,6 +436,25 @@ const handleFileUpload = async (file) => {
 </template>
 
 <style scoped>
+.access-message {
+  width: min(92vw, 430px);
+  margin: auto;
+  border: 0;
+  border-radius: 12px;
+  padding: 24px;
+}
+section.access-message { margin-top: 20vh; }
+.access-message p { margin: 12px 0 20px; }
+.access-message a {
+  display: inline-block;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 12px 18px;
+  border-radius: 8px;
+  font-weight: 600;
+}
+.access-message::backdrop { background: #020617bb; }
+
 header {
   line-height: 1.5;
 }
