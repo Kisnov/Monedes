@@ -429,9 +429,8 @@ const handleFileUpload = async (file) => {
       </v-snackbar>
 
       <PasswordDialog ref="passwordDialog" />
-      <UpdatedPrompt />
-
     </v-main>
+    <UpdatedPrompt :has-draft="() => catalog?.hasDraft()" />
   </v-app>
 </template>
 

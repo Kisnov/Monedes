@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath, URL } from 'node:url'
 import path from 'path'
 
@@ -25,6 +26,7 @@ export default defineConfig(({ mode }) => {
   }
 
   return {
+    define: hosted ? { __MONEDES_BUILD__: JSON.stringify(randomUUID()) } : {},
     base: env.VITE_BASE_PATH || '/',
     plugins: [
       vue(),
